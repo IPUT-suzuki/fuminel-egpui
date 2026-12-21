@@ -19,8 +19,8 @@ Chrome で [Button のプレビュー](http://127.0.0.1:4191/#button) を開き�
 
 Web 版もデスクトップ版と同じ [デモ一覧と実装](examples/gallery/pages) を使います。変更後は `./web/build.sh` で再生成してください。配信時は `web/target/site` 内のライセンスファイルも含め、Wasm を `application/wasm` で配信します。
 
-- 描画には WebGPU または WebGL 2 が必要です。初回は約 39 MiB の Wasm を読み込みます。
-- 外部画像は接続先の CORS 設定により表示できない場合があります。システムフォントの代替には [DejaVu Sans](LICENSE-DEJAVU) などを使い、日本語を含む一部の文字は欠ける場合があります。
+- 描画には WebGPU または WebGL 2 が必要です。初回は約 42 MiB の Wasm を読み込みます。
+- 外部画像は接続先の CORS 設定により表示できない場合があります。日本語には [Noto Sans CJK JP](LICENSE-NOTO) のサブセットを使います。ひらがな、カタカナ、JIS X 0208 の漢字に対応しています。範囲外の人名用漢字や異体字は表示できない場合があります。欧文の代替フォントには [DejaVu Sans](LICENSE-DEJAVU) を使います。
 
 ## デスクトップ版を開く
 

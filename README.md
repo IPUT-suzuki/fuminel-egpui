@@ -6,8 +6,6 @@
 
 ## Web カタログを開く
 
-![Web カタログで Bookshelf を開いた画面](web/catalog.png)
-
 Rust と Python 3 を用意し、リポジトリのルートで実行します。初回のみターゲットと `web/Cargo.lock` に合わせた CLI を入れてください。
 
 ```sh
@@ -21,7 +19,7 @@ Chrome で [Button のプレビュー](http://127.0.0.1:4191/#button) を開き�
 
 Web 版もデスクトップ版と同じ [デモ一覧と実装](examples/gallery/pages) を使います。変更後は `./web/build.sh` で再生成してください。配信時は `web/target/site` 内のライセンスファイルも含め、Wasm を `application/wasm` で配信します。
 
-- 描画には WebGPU または WebGL 2 が必要です。初回は全デモを含む約 39 MiB の Wasm を読み込みます。
+- 描画には WebGPU または WebGL 2 が必要です。初回は約 39 MiB の Wasm を読み込みます。
 - 外部画像は接続先の CORS 設定により表示できない場合があります。システムフォントの代替には [DejaVu Sans](LICENSE-DEJAVU) などを使い、日本語を含む一部の文字は欠ける場合があります。
 
 ## デスクトップ版を開く

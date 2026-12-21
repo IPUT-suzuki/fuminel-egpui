@@ -60,14 +60,19 @@ impl Assets {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const JAPANESE_FAMILY: &str = "Noto Sans CJK JP";
+#[cfg(target_arch = "wasm32")]
+const JAPANESE_FONT: &[u8] = include_bytes!("../assets/fonts/NotoSansCJKjp-Regular-Subset.otf");
+
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         // GPUI's SVG renderer asks for these two bundled fonts on systems without a font database.
-        // Supply the corresponding EGPUI faces so rotated SVG labels still render in the browser.
+        // Use the two slots for Geist and Japanese. SVG text uses a separate database from GPUI text.
         #[cfg(target_arch = "wasm32")]
         match path {
             "fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf" => return Ok(Some(Cow::Borrowed(FONTS[0]))),
-            "fonts/lilex/Lilex-Regular.ttf" => return Ok(Some(Cow::Borrowed(FONTS[5]))),
+            "fonts/lilex/Lilex-Regular.ttf" => return Ok(Some(Cow::Borrowed(JAPANESE_FONT))),
             _ => {}
         }
         Ok(Self::load_egpui(path))
@@ -102,6 +107,9 @@ pub fn init(cx: &mut App) {
     // GPUI uses DejaVu Sans as a fallback when a platform font such as Georgia is unavailable.
     #[cfg(target_arch = "wasm32")]
     cx.text_system()
-        .add_fonts(vec![Cow::Borrowed(include_bytes!("../assets/fonts/DejaVuSans.ttf"))])
+        .add_fonts(vec![
+            Cow::Borrowed(include_bytes!("../assets/fonts/DejaVuSans.ttf")),
+            Cow::Borrowed(JAPANESE_FONT),
+        ])
         .expect("Web fallback font");
 }

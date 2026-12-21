@@ -10,7 +10,7 @@
 //! - `filter: blur(2px)` on what recedes behind an opened print, and the cover's `backdrop-filter`, are not drawn:
 //!   GPUI has neither. The cover's frosted strip is its gradient through its mask, without the blur.
 //! - `inset` shadows are a 1px light line along the top edge; the latch's inner shadow is not drawn.
-//! - Text that EasyUI sets in `"Hiragino Sans","Noto Sans JP",…` is in Hiragino Sans. The box's
+//! - Text that EasyUI sets in `"Hiragino Sans","Noto Sans JP",…` is in Hiragino Sans on desktop and Noto Sans CJK JP on the web. The box's
 //!   `tracking-[0.24em]` label is drawn glyph by glyph.
 //! - The cursor is a pointing hand over the prints (`zoom-in`) and over the opened print (`zoom-out`).
 //! - Touch is not handled: GPUI has no touch events.
@@ -168,6 +168,9 @@ const PRINT_S: f32 = 0.7;
 const IDLE: [(f32, f32, f32); 3] = [(118., 226., -6.), (170., 226., -1.), (222., 226., 4.)];
 const OPEN: [(f32, f32, f32); 3] = [(97., 184., -12.), (154., 176., -2.), (227., 194., 9.)];
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
+#[cfg(target_arch = "wasm32")]
+const JP: &str = crate::assets::JAPANESE_FAMILY;
+#[cfg(not(target_arch = "wasm32"))]
 const JP: &str = "Hiragino Sans";
 
 /// The stage's height, its vertical offset, the opened print's scale and its centre's height.

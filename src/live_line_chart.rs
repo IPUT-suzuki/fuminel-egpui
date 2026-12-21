@@ -16,10 +16,8 @@
 //!   accessibility tree.
 //! - `prefers-reduced-motion` is not read.
 
-use std::{
-    rc::Rc,
-    time::{Instant, SystemTime, UNIX_EPOCH},
-};
+use std::rc::Rc;
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     App, ContentMask, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Task,

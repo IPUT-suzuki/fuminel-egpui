@@ -15,7 +15,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, Bounds, ElementId, FocusHandle, FontWeight, Global, Hsla, IntoElement, KeyDownEvent,

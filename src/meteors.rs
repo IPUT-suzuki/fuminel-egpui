@@ -6,7 +6,7 @@
 //!   尾を描いて代えた
 //! - `prefers-reduced-motion` で流れ星を消す動きは無い（GPUI はこの設定を読めない）
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, ElementId, Hsla, IntoElement, ParentElement, RenderOnce, Styled, Window, canvas, div, rgb,

@@ -31,7 +31,8 @@
 //!   その click も呼ばれる。元は `keydown` で `preventDefault` するので、中の `<button>` の click は起きない。GPUI は
 //!   フォーカスのある要素の click を `keyup` で呼び、`keydown` の `prevent_default` を見ないため
 
-use std::{f32::consts::PI, fmt::Write, rc::Rc, sync::Arc, time::Instant};
+use std::{f32::consts::PI, fmt::Write, rc::Rc, sync::Arc};
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Bounds, Corners, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, Pixels,

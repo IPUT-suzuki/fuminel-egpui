@@ -22,7 +22,7 @@
 //!   is left out here.
 
 use std::rc::Rc;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Background, Bounds, ClickEvent, ContentMask, DispatchPhase, ElementId, FontWeight, Hitbox,

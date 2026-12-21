@@ -11,7 +11,8 @@
 //! - `prefers-reduced-motion` is not read. The caller can skip the entrance and customize the date and amount
 //!   formats, calendar ticks, change colors and stacked header.
 
-use std::{rc::Rc, time::Instant};
+use std::rc::Rc;
+use web_time::Instant;
 
 use gpui::{
     App, ContentMask, CursorStyle, ElementId, FocusHandle, FontWeight, IntoElement, KeyDownEvent, ParentElement,

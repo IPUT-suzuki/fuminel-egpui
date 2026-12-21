@@ -15,8 +15,9 @@
 //! - Text of different sizes on one baseline (`items-baseline`) is aligned at the top with the margins
 //!   [`crate::text::baseline_margins`] gives: GPUI's text gives taffy no baseline.
 
+use std::rc::Rc;
 use std::sync::Arc;
-use std::{rc::Rc, time::Instant};
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, Div, ElementId, Entity, FillOptions,

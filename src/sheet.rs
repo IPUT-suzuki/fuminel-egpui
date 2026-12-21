@@ -17,7 +17,7 @@
 
 use std::collections::VecDeque;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, CursorStyle, ElementId, FontWeight, Hsla, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent,
@@ -755,7 +755,7 @@ mod tests {
 
     #[test]
     fn a_drag_let_go_goes_back_on_the_given_spring() {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let later = now + std::time::Duration::from_millis(100);
         let at = |spring| {
             let mut drag = Drag {

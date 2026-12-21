@@ -16,7 +16,7 @@
 //!   `line-clamp-2` puts at the cut.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, MouseButton,

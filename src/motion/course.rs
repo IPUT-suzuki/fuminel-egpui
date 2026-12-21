@@ -11,7 +11,7 @@
 //! - [`Timing::DurationSpring`]: a spring set by its time and bounce. It ends at its time, whatever the distance, and set
 //!   anew while it moves, it sets off from rest, as framer-motion sets off one that is to end at its time.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels,

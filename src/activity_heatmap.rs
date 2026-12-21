@@ -12,7 +12,8 @@
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`ActivityHeatmap::animated`].
 //! - Escape with a day chosen drops the choice and is not passed on to what holds the chart.
 
-use std::{collections::HashMap, rc::Rc, time::Instant};
+use std::{collections::HashMap, rc::Rc};
+use web_time::Instant;
 
 use gpui::{
     App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, RenderOnce, SharedString,
@@ -429,8 +430,8 @@ fn day_title(day: i64, custom: Option<&DayTitle>) -> String {
 }
 
 fn today() -> i64 {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let seconds = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
     seconds.div_euclid(86_400)
 }
@@ -1108,7 +1109,7 @@ mod tests {
                         .weeks(1)
                         .appeared_at(move |day| {
                             asked.borrow_mut().insert(day.to_string());
-                            std::time::Instant::now()
+                            web_time::Instant::now()
                         })
                         .into_any_element()
                 }),

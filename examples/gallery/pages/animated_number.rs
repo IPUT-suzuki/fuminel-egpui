@@ -29,8 +29,8 @@ struct AnimatedNumberPage {
 }
 
 fn seed() -> u64 {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(1, |time| time.as_nanos() as u64);
     nanos | 1
 }

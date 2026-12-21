@@ -6,7 +6,7 @@
 //! - 2 色の `linearGradient`（`0% 0%` から `100% 100%`）は、GPUI の 135° の `linear_gradient` で代えた
 //! - `prefers-reduced-motion` で止まる動きは無い
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     App, ElementId, Hsla, IntoElement, MouseMoveEvent, ParentElement, Refineable, RenderOnce, StyleRefinement, Styled,

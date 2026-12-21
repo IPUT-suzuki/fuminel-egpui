@@ -124,9 +124,13 @@ impl RenderOnce for Checkbox {
                 (id.clone(), "check"),
                 Spring::SNAPPY,
                 |mark, delta| {
+                    // A subpixel check mark can round to a zero-sized SVG in GPUI.
+                    if delta * 12. < 1. {
+                        return mark;
+                    }
                     mark.opacity(delta.clamp(0., 1.)).child(
                         Icon::new(IconName::Check)
-                            .size(px(12.) * delta.max(0.))
+                            .size(px(12.) * delta)
                             .stroke_width(3.)
                             .color(rgb(0x050505)),
                     )

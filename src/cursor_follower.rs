@@ -10,7 +10,7 @@
 //!   出す。GPUI の macOS では、ポインターが窓を出たことは窓が前面にある間だけ分かる
 //! - `prefers-reduced-motion` でばねを省く動きは無い
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ElementId, IntoElement, MouseExitEvent, MouseMoveEvent, ParentElement, Refineable, RenderOnce,

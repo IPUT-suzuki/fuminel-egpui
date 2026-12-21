@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     App, Background, Bounds, ContentMask, Corners, ElementId, Font, FontWeight, Hsla, ImageCacheError, ImageId,

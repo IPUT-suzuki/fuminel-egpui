@@ -58,7 +58,7 @@
 use std::cell::RefCell;
 use std::f32::consts::TAU;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, AnyView, App, BoxShadow, ClipboardItem, Div, ElementId, Entity, FocusHandle,

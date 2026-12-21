@@ -18,7 +18,7 @@
 
 mod ascii;
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     App, Bounds, ElementId, Font, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels,

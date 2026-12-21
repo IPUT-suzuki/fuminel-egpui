@@ -17,7 +17,7 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     Anchor, Animation, AnimationExt, App, Bounds, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement,

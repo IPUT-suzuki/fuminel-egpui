@@ -9,7 +9,7 @@
 //! - `role="status"` and `aria-live` are not set: EGPUI fills no accessibility tree.
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, ContentMask, Div, ElementId, Entity, FontWeight, Hsla, IntoElement,

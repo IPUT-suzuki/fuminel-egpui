@@ -49,7 +49,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use web_time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     Animation, AnimationExt, App, ClickEvent, Context, Div, ElementId, ExternalPaths, FocusHandle, FontWeight,

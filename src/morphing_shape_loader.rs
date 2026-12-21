@@ -17,7 +17,7 @@
 //!   is not drawn.
 
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     App, Bounds, ContentMask, ElementId, Hsla, IntoElement, PathBuilder, Pixels, Point, Refineable, RenderOnce,

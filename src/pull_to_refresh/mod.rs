@@ -29,7 +29,7 @@ pub use financial_stats_card::{
 };
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement,
@@ -391,8 +391,8 @@ impl RenderOnce for PullToRefresh {
             raw_move: RawMove::Set,
             refreshes: 0,
             demo: default_financial_data(),
-            seed: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            seed: web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0, |time| time.as_nanos() as u64)
                 | 1,
             focus: cx.focus_handle(),

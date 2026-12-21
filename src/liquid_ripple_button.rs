@@ -14,7 +14,7 @@
 //!   丸い角の外にも少し出ます
 //! - `prefers-reduced-motion`（波と波紋を出さない）はありません
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, MouseButton, ParentElement, PathBuilder,

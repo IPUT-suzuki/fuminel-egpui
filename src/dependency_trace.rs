@@ -12,7 +12,7 @@
 
 use std::f32::consts::PI;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     App, Bounds, CursorStyle, DispatchPhase, ElementId, FontWeight, Hitbox, HitboxBehavior, Hsla, IntoElement,

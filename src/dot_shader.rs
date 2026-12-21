@@ -14,7 +14,7 @@
 //! - 色は CSS の文字列の代わりに `Hsla` で受ける
 //! - 画面の外に出たとき・タブが隠れたときに止める働きと、`prefers-reduced-motion` で止める働きは無い
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Bounds, ContentMask, ElementId, Hsla, IntoElement, ParentElement, Pixels, Point, RenderOnce, Rgba,

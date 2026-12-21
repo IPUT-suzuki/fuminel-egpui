@@ -11,8 +11,8 @@ use std::{
     f32::consts::PI,
     sync::Arc,
     sync::atomic::{AtomicU64, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
 };
+use web_time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
     App, Background, Corners, FillOptions, FillRule, Hsla, Image, ImageFormat, PathBuilder, PathStyle, Pixels, Point,

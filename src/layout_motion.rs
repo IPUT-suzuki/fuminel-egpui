@@ -8,7 +8,7 @@
 //! moves it with the list and not out of it.
 
 use std::panic::Location;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels,

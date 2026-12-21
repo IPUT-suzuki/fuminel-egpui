@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>EGPUI · Component Gallery</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./gallery.css" />
+  <script type="module" src="./gallery.js"></script>
+  <body>
+    <header>
+      <button id="drawer" aria-label="一覧" aria-expanded="false">☰</button>
+      <a id="logo" href="#liquid-toggle"
+        ><svg viewBox="0 0 32 32" width="30" height="30" fill="currentColor">
+          <path
+            d="M3 6Q3 2 7 2H29L23 9H3ZM3 12H25L19 19H3ZM3 22H29L23 29H7Q3 29 3 25Z"
+          /></svg
+        >EGPUI</a
+      >
+      <span class="subtitle">Component Gallery</span>
+      <div class="fill"></div>
+      <a
+        class="github"
+        href="https://github.com/IPUT-suzuki/fuminel-egpui"
+        target="_blank"
+        rel="noopener"
+        >GitHub ↗</a
+      >
+      <button id="theme" title="明暗切替" aria-label="明暗切替">
+        <svg width="18" height="18" viewBox="0 0 20 20">
+          <circle
+            cx="10"
+            cy="10"
+            r="8"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+          />
+          <path fill="currentColor" d="M10 2a8 8 0 0 1 0 16Z" />
+        </svg>
+      </button>
+    </header>
+    <button id="veil" aria-label="一覧を閉じる"></button>
+    <aside>
+      <label
+        ><svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="10" cy="10" r="7" />
+          <path d="m15 15 6 6" /></svg
+        ><input
+          id="search"
+          placeholder="名前で検索"
+          type="search"
+          aria-label="名前で検索"
+        /><kbd>/</kbd></label
+      >
+      <div class="filter">
+        <button id="all">すべて</button><button id="saved">お気に入り</button>
+      </div>
+      <nav aria-label="部品一覧"></nav>
+    </aside>
+    <main>
+      <div class="eyebrow">COMPONENTS　 /　 <span id="num"></span></div>
+      <div class="heading">
+        <h1></h1>
+        <button id="star" aria-label="お気に入りに追加"></button>
+      </div>
+      <section>
+        <div class="tools">
+          <button id="demo">プレビュー</button><button id="code">使用例</button>
+          <div class="fill"></div>
+          <button id="reset" aria-label="リセット" title="リセット">↺</button>
+          <button id="expand" title="表示を広げる" aria-label="表示を広げる">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="1.6"
+            >
+              <path d="M3 8V3H8M12 3H17V8M17 12V17H12M8 17H3V12" />
+            </svg>
+          </button>
+          <button hidden id="copy">コピー</button>
+        </div>
+        <div id="stage">
+          <iframe title="GPUI プレビュー"></iframe>
+          <div id="loading" role="status">読み込み中…</div>
+        </div>
+        <pre hidden><code></code></pre>
+      </section>
+      <div class="links">
+        <span>Rust　/　WebAssembly</span>
+        <div class="fill"></div>
+        <a id="original" target="_blank" rel="noopener">EasyUI の見本 ↗</a>
+      </div>
+      <div class="steps"><a id="prev"></a><a id="next"></a></div>
+      <footer>
+        <a href="LICENSE">MPL 2.0</a> · <a href="LICENSE-EASYUI">EasyUI</a> ·
+        <a href="LICENSE-GEIST">Geist</a> ·
+        <a href="LICENSE-JETBRAINS-MONO">JetBrains Mono</a> ·
+        <a href="LICENSE-LUCIDE">Lucide</a> ·
+        <a href="LICENSE-DEJAVU">DejaVu</a>
+      </footer>
+    </main>
+  </body>
+</html>

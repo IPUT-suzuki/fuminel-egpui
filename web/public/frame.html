@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>EGPUI</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+  </style>
+  <body>
+    <script type="module">
+      import init, { start, show } from './egpui_web.js'
+      function emit(data) {
+        parent.postMessage(data, location.origin)
+      }
+      function fail() {
+        emit({ error: true })
+      }
+      addEventListener('error', fail)
+      addEventListener('unhandledrejection', fail)
+      addEventListener('gpuigraphicslost', fail)
+      let running = false
+      let request
+      addEventListener('message', ({ origin, source, data }) => {
+        if (origin !== location.origin || source !== parent || !data.slug)
+          return
+        request = data
+        if (running) show(data.slug, data.dark, data.reset)
+      })
+      emit({ ready: true })
+      try {
+        await init()
+        const [slug, appearance] = location.hash.slice(1).split('/')
+        start(slug, appearance === 'dark', (shown, name) => {
+          document.title = name
+          requestAnimationFrame(() => {
+            if (
+              !running &&
+              request &&
+              (request.slug !== shown ||
+                request.dark !== (appearance === 'dark'))
+            ) {
+              show(request.slug, request.dark, true)
+            } else emit({ shown })
+            running = true
+          })
+        })
+      } catch {
+        fail()
+      }
+    </script>
+  </body>
+</html>

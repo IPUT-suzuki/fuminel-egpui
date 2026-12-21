@@ -553,7 +553,7 @@ pub mod frames {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use web_time::{Duration, Instant};
 
     use gpui::{
         AppContext, Context, Empty, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext, div, point, px,

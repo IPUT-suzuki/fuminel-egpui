@@ -11,7 +11,7 @@
 //! - `transform_origin` は CSS の文字列の代わりに、幅と高さに対する割合（0 から 1）で受ける
 //! - `as`（HTML の要素の名前）と、`prefers-reduced-motion` で止まる動きは無い
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     App, DefiniteLength, ElementId, IntoElement, ParentElement, Refineable, RenderOnce, ScrollDelta, ScrollEvent,

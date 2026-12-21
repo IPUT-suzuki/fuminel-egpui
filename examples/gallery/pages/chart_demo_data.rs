@@ -127,8 +127,8 @@ pub fn dashboard_live_source(
         let mut v: f64 = 1240.;
         loop {
             cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let now = web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0., |d| d.as_secs_f64() * 1000.);
             v = (v + (r() - 0.5) * 110. + (now / 6000.).sin() * 22.).clamp(700., 1900.);
             cx.update(|cx| push.push(js_round(v), None, cx));

@@ -19,7 +19,8 @@
 //! - 色は CSS の文字列の代わりに `Hsla` で受ける。流れる字と背景の色は、元の `hexToRgba` と同じく、色の不透明度を使わない
 //! - 画面の外に出たときに止める IntersectionObserver の働きと、`prefers-reduced-motion` で止まった字を描く働きは無い
 
-use std::{collections::HashMap, time::Instant};
+use std::collections::HashMap;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Bounds, ContentMask, Corners, ElementId, FontId, GlyphId, Hsla, IntoElement, ParentElement,

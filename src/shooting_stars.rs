@@ -14,7 +14,8 @@
 //! - 星は、元と同じく props が変わったとき・大きさが変わったときに作り直す（元は親が描き直すたびに作り直す）
 //! - 画面の外に出たときに止める IntersectionObserver の働きと、`prefers-reduced-motion` で止める働きは無い
 
-use std::{f32::consts::PI, time::Instant};
+use std::f32::consts::PI;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Bounds, ContentMask, ElementId, Hsla, IntoElement, ParentElement, Pixels, Point, RenderOnce, Rgba,

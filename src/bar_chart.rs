@@ -14,7 +14,8 @@
 //!   name is a picture resvg draws, in a font of the system's.
 
 use std::f32::consts::FRAC_1_SQRT_2;
-use std::{rc::Rc, time::Instant};
+use std::rc::Rc;
+use web_time::Instant;
 
 use gpui::{
     App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, PathBuilder, RenderOnce,

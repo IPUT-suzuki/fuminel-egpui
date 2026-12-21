@@ -23,7 +23,8 @@
 //! - ref で呼ぶ `replay` は無い。読み込めなかったときの「Try again」は、元と同じく読み込み直す
 //! - 画面の外に出たとき・タブが隠れたときに止める働きと、`prefers-reduced-motion` で粒の代わりに明滅させる働きは無い
 
-use std::{f32::consts::TAU, rc::Rc, sync::Arc, time::Instant};
+use std::{f32::consts::TAU, rc::Rc, sync::Arc};
+use web_time::Instant;
 
 use gpui::{
     Animation, AnimationExt, App, Corners, ElementId, FocusHandle, FontWeight, Hsla, ImageSource, ImgResourceLoader,

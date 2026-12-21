@@ -1,4 +1,4 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use web_time::{Duration, SystemTime, UNIX_EPOCH};
 
 use egpui::{Chat, ChatAttachment, ChatConversationThread, ChatMessageItem, MessageRole, MessageStatus};
 use gpui::{AnyView, App, Context, Entity, SharedString, Task, Window, div, prelude::*, px};

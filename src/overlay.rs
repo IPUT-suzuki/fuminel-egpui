@@ -2,7 +2,7 @@
 //! and the focus outlines of their buttons, and framer-motion's transitions for when a component names none.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     Anchor, App, Deferred, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, Keystroke, Modifiers,

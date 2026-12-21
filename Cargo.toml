@@ -16,6 +16,7 @@ include = ["src/**", "assets/**", "examples/**", "README.md", "LICENSE", "LICENS
 gpui = "0.3.0"
 # The pictures made from pixels (`photo`); gpui already depends on this version.
 image = "0.25"
+web-time = "1.1"
 
 [features]
 # `hover::seen` and `hover::frames`, which let an app's tests read what the hover parts did. For tests only: their form

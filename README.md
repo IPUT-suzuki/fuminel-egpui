@@ -2,6 +2,28 @@
 
 [EasyUI](https://easyui.site) の部品 142 個を、[GPUI](https://www.gpui.rs/) で作り直した Rust の crate です。色・角丸・variant・size・アニメーションは EasyUI と同じです。
 
+この公開リポジトリは [4rtofl/EGPUI](https://github.com/4rtofl/EGPUI) から派生した独立版です。ライセンスは引き続き MPL-2.0 です。
+
+## Web カタログを開く
+
+Rust と Python 3 を用意し、リポジトリのルートで実行します。初回のみターゲットと `web/Cargo.lock` に合わせた CLI を入れてください。
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+./web/build.sh
+python3 -m http.server 4191 --bind 127.0.0.1 --directory web/target/site
+```
+
+Chrome で [Button のプレビュー](http://127.0.0.1:4191/#button) を開きます。部品を検索し、実際に操作したり「使用例」から Rust コードをコピーしたりできます。テーマとお気に入りはブラウザに保存されます。
+
+Web 版もデスクトップ版と同じ [デモ一覧と実装](examples/gallery/pages) を使います。変更後は `./web/build.sh` で再生成してください。配信時は `web/target/site` 内のライセンスファイルも含め、Wasm を `application/wasm` で配信します。
+
+- 描画には WebGPU または WebGL 2 が必要です。初回は約 39 MiB の Wasm を読み込みます。
+- 外部画像は接続先の CORS 設定により表示できない場合があります。システムフォントの代替には [DejaVu Sans](LICENSE-DEJAVU) などを使い、日本語を含む一部の文字は欠ける場合があります。
+
+## デスクトップ版を開く
+
 ```sh
 cargo run --example gallery                     # すべての部品を見る
 cargo run --example gallery -- smooth-accordion # 1 つの部品から開く

@@ -26,7 +26,8 @@
 //!   中身を作る関数に [`ParticleDeleteHandle`] を渡すので、そこから消し始める
 //! - `prefers-reduced-motion` で、粒の代わりに 160ms で薄くする働きは無い
 
-use std::{collections::HashMap, f32::consts::PI, rc::Rc, sync::OnceLock, time::Instant};
+use std::{collections::HashMap, f32::consts::PI, rc::Rc, sync::OnceLock};
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Bounds, ContentMask, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement,

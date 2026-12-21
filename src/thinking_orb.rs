@@ -9,7 +9,7 @@
 //!   で決める
 //! - 画面の外で止まる動き（`IntersectionObserver`）と、`prefers-reduced-motion` で止まる動きは無い
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     App, ElementId, Hsla, IntoElement, ParentElement, Refineable, RenderOnce, Rgba, StyleRefinement, Styled, Window,

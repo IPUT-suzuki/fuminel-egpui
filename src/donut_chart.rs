@@ -10,7 +10,8 @@
 //! - The chart is drawn from its second frame, once its width is known: React measures it before the first paint.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`DonutChart::animated`].
 
-use std::{f32::consts::PI, rc::Rc, time::Instant};
+use std::{f32::consts::PI, rc::Rc};
+use web_time::Instant;
 
 use gpui::{
     App, CursorStyle, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString,

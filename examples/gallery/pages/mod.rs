@@ -24,6 +24,7 @@ mod badge;
 mod bar_chart;
 mod batch_gesture_tray;
 mod book_call_button;
+#[cfg(not(target_arch = "wasm32"))]
 mod bookshelf;
 mod branching_submenu;
 mod breadcrumb;
@@ -242,6 +243,7 @@ pub const PAGES: &[Page] = &[
         slug: "book-call-button",
         build: book_call_button::build,
     },
+    #[cfg(not(target_arch = "wasm32"))]
     Page {
         name: "Bookshelf",
         slug: "bookshelf",

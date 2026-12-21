@@ -20,7 +20,8 @@
 //! - コールバックの `on_launch`・`on_reset` は、渡すものが無いので `Fn(&mut Window, &mut App)` にする
 //! - `prefers-reduced-motion` で紙吹雪を出さない働きは無い
 
-use std::{f32::consts::PI, rc::Rc, time::Duration, time::Instant};
+use std::{f32::consts::PI, rc::Rc, time::Duration};
+use web_time::Instant;
 
 use gpui::{
     Animation, AnimationExt, App, Bounds, ContentMask, ElementId, FocusHandle, FontWeight, IntoElement, ParentElement,

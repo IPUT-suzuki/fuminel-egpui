@@ -22,7 +22,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, App, ClickEvent, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement,

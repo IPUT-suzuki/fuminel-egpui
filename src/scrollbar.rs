@@ -17,11 +17,8 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, PathBuilder, PathStyle, Pixels, Point, ScrollHandle, Task, Window, canvas, div,
     point, prelude::*, px,
 };
-use std::{
-    rc::Rc,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{rc::Rc, sync::Arc};
+use web_time::{Duration, Instant};
 
 use crate::layout;
 use crate::motion::Tween;

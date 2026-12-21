@@ -10,7 +10,7 @@
 //! - 画像は GPUI の `img` で読む。アプリが http client を渡していないと読めず、タイルの地の色だけが出る
 //! - `prefers-reduced-motion` で止まる動きは無い
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     App, ElementId, FontWeight, IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Window, div, hsla,

@@ -43,7 +43,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, App, Background, Bounds, ClickEvent, ColorSpace, Context, CursorStyle, Div, ElementId, Entity,

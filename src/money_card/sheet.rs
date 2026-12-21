@@ -2,7 +2,7 @@
 //! wide one (640px and more).
 
 use std::collections::VecDeque;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, Context, FontWeight, IntoElement, KeyDownEvent, MouseButton, ParentElement, Point, ScrollHandle,

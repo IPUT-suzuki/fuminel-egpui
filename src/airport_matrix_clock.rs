@@ -19,7 +19,7 @@
 //!   accessibility tree.
 
 use std::rc::Rc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use web_time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, App, Bounds, ContentMask, Context, ElementId, Entity, FontWeight, Hsla, IntoElement, ParentElement,

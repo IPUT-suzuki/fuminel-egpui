@@ -36,7 +36,7 @@
 
 use std::collections::HashSet;
 use std::rc::Rc;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     Anchor, AnyElement, App, ClickEvent, ElementId, Entity, FontWeight, HoverListenerMode, Hsla, IntoElement,

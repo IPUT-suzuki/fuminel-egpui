@@ -9,7 +9,7 @@
 //! - [`Course`] keeps one value that the app moves with its own clock, as a CSS transition or framer-motion moves it
 //!   ([`Timing`]); [`TransitionExt::with_transition`] draws an element at values that move so.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 mod color;
 mod course;

@@ -13,7 +13,7 @@
 //!   shows after Tab moved the focus to it. A click on the box toggles it and takes the focus from the field that had
 //!   it, as a click on a `<div>` does; a click on the label also focuses the checkbox, without the ring.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     AnimationExt, AnyElement, App, Bounds, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, KeyboardButton,

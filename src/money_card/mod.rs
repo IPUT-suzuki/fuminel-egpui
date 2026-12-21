@@ -66,7 +66,7 @@ mod transfer;
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use web_time::{Duration, SystemTime};
 
 use gpui::{
     AlignSelf, AnyElement, App, BoxShadow, Context, ElementId, FocusHandle, FontWeight, Hsla, IntoElement,

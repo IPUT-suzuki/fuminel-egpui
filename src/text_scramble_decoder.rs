@@ -9,7 +9,7 @@
 //! - `prefers-reduced-motion` で解く動きを省く動きは無い
 
 use std::sync::LazyLock;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, App, ElementId, FontWeight, IntoElement, ParentElement, Refineable, RenderOnce,

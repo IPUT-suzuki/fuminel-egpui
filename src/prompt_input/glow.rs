@@ -5,7 +5,7 @@
 //! [`PromptGlow`] covers its parent (which must be `relative`) 4px beyond each side, so put it before the box it
 //! glows behind.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     App, Bounds, Corners, ElementId, Hsla, IntoElement, Pixels, RenderOnce, Styled, Window, canvas, div, point,

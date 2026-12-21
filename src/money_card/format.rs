@@ -1,7 +1,7 @@
 //! What Money Card takes from the browser's `Intl`: money and dates in a locale, for the locales below; and its
 //! keypad's handling of the amount typed.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 /// `MAX_INT_DIGITS`: the most digits the amount takes before its decimal point.
 const MAX_INT_DIGITS: usize = 8;

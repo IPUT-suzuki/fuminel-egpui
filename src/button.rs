@@ -11,7 +11,7 @@
 //! - `aria-busy` is left out.
 
 use std::f32::consts::TAU;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Radians, RenderOnce,

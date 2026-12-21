@@ -1,4 +1,4 @@
-use std::time::Instant;
+use web_time::Instant;
 
 use egpui::TailwindText;
 use egpui::{ActiveTheme, Icon, IconName, ScrollVelocityText, focus, motion::Easing};

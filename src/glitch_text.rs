@@ -14,7 +14,7 @@
 //! - `as`（HTML の要素の名前）は無い
 //! - `prefers-reduced-motion` で止まる動きは無い
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     App, Bounds, ClickEvent, ContentMask, ElementId, Font, FontWeight, Hsla, IntoElement, ParentElement, Pixels,

@@ -25,8 +25,13 @@ impl Render for ListRowPage {
                     }))
                     .child(Icon::new(IconName::FileText).size(px(14.)).color(muted))
                     .child(div().flex_1().min_w_0().truncate().child(name))
-                    .when(selected, |row| {
-                        row.trailing(IconButton::new("add", Icon::new(IconName::Plus), "Add"))
+                    .map(|row| {
+                        let add = IconButton::new("add", Icon::new(IconName::Plus), "Add");
+                        if selected {
+                            row.trailing(add)
+                        } else {
+                            row.trailing_on_hover(add)
+                        }
                     })
             });
         div().w_full().py_12().flex().justify_center().child(

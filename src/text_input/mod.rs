@@ -447,8 +447,8 @@ impl TextInput {
         self.invalidate(cx);
     }
 
-    /// Changes the size of the text, the height of a line and the font (`None` is the parent's), keeping the text, the
-    /// cursor and what can be undone.
+    /// Changes the size of the text, the height of a line and the font (`None` is the parent's), keeping the text and
+    /// the cursor.
     pub fn set_text_style(
         &mut self,
         size: Pixels,
@@ -894,9 +894,12 @@ impl TextInput {
                 return;
             }
             "v" if secondary => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.buffer.insert(&text);
-                }
+                // A browser gives no clipboard here. Left alone, the key makes it paste through the platform's input
+                // handler instead.
+                let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+                    return;
+                };
+                self.buffer.insert(&text);
             }
             // A character typed: the platform gives it to the IME, or to `replace_text_in_range`.
             _ => return,

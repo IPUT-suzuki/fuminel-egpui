@@ -49,6 +49,7 @@ mod directional_tooltip;
 mod donut_chart;
 mod dot_field;
 mod dot_shader;
+mod drag_preview;
 mod drag_to_confirm;
 mod draw_checkbox;
 mod dynamic_island;
@@ -58,6 +59,7 @@ mod evil_eye;
 mod expandable_data_row;
 mod expandable_search;
 mod faq;
+mod fit_text;
 mod floating_action_dock;
 mod focus_mode;
 mod form;
@@ -69,6 +71,7 @@ mod gooey_menu;
 mod gravity_particle_burst;
 mod hamburger_menu;
 mod icon_button;
+mod inline_field;
 mod interactive_area_chart;
 mod interactive_timeline;
 mod intro_loader;
@@ -101,6 +104,7 @@ mod orbital_loading_ring;
 mod origin_dropdown;
 mod otp_input;
 mod package_box;
+mod panel_text;
 mod particle_delete;
 mod payment_receipt_printer;
 mod payment_status;
@@ -115,6 +119,7 @@ mod prompt_input;
 mod pull_to_refresh;
 mod rainbow_button;
 mod recovery_ledger;
+mod resize_handle;
 mod reveal_card;
 mod rocket_party_popper;
 mod schedule_planner;
@@ -122,6 +127,7 @@ mod scroll_progress_nav;
 mod scrollvelocitytext;
 mod search_field;
 mod selection_basket;
+mod setting_row;
 mod settle_modal;
 mod sheet;
 mod shooting_stars;
@@ -141,7 +147,9 @@ mod spring_select;
 mod stack_unfold_panel;
 mod stacked_cards;
 mod stat_card;
+mod status_dot;
 mod stepper;
+mod sticky_note;
 mod sticky_pages;
 mod story_card;
 mod stretch_switch;
@@ -364,6 +372,11 @@ pub const PAGES: &[Page] = &[
         build: dot_shader::build,
     },
     Page {
+        name: "Drag Preview",
+        slug: "drag-preview",
+        build: drag_preview::build,
+    },
+    Page {
         name: "Drag to Confirm",
         slug: "drag-to-confirm",
         build: drag_to_confirm::build,
@@ -402,6 +415,11 @@ pub const PAGES: &[Page] = &[
         name: "FAQ",
         slug: "faq",
         build: faq::build,
+    },
+    Page {
+        name: "Fit Text",
+        slug: "fit-text",
+        build: fit_text::build,
     },
     Page {
         name: "Floating Action Dock",
@@ -457,6 +475,11 @@ pub const PAGES: &[Page] = &[
         name: "Icon Button",
         slug: "icon-button",
         build: icon_button::build,
+    },
+    Page {
+        name: "Inline Field",
+        slug: "inline-field",
+        build: inline_field::build,
     },
     Page {
         name: "Interactive Area Chart",
@@ -619,6 +642,11 @@ pub const PAGES: &[Page] = &[
         build: package_box::build,
     },
     Page {
+        name: "Panel Text",
+        slug: "panel-text",
+        build: panel_text::build,
+    },
+    Page {
         name: "Particle Delete",
         slug: "particle-delete",
         build: particle_delete::build,
@@ -689,6 +717,11 @@ pub const PAGES: &[Page] = &[
         build: recovery_ledger::build,
     },
     Page {
+        name: "Resize Handle",
+        slug: "resize-handle",
+        build: resize_handle::build,
+    },
+    Page {
         name: "Reveal Card",
         slug: "reveal-card",
         build: reveal_card::build,
@@ -722,6 +755,11 @@ pub const PAGES: &[Page] = &[
         name: "Selection Basket",
         slug: "selection-basket",
         build: selection_basket::build,
+    },
+    Page {
+        name: "Setting Row",
+        slug: "setting-row",
+        build: setting_row::build,
     },
     Page {
         name: "SettleModal",
@@ -819,9 +857,19 @@ pub const PAGES: &[Page] = &[
         build: stat_card::build,
     },
     Page {
+        name: "Status Dot",
+        slug: "status-dot",
+        build: status_dot::build,
+    },
+    Page {
         name: "Stepper",
         slug: "stepper",
         build: stepper::build,
+    },
+    Page {
+        name: "Sticky Note",
+        slug: "sticky-note",
+        build: sticky_note::build,
     },
     Page {
         name: "Sticky Pages",

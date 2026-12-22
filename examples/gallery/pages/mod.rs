@@ -68,6 +68,7 @@ mod glyph_matrix;
 mod gooey_menu;
 mod gravity_particle_burst;
 mod hamburger_menu;
+mod icon_button;
 mod interactive_area_chart;
 mod interactive_timeline;
 mod intro_loader;
@@ -448,6 +449,11 @@ pub const PAGES: &[Page] = &[
         name: "Hamburger Menu",
         slug: "hamburger-menu",
         build: hamburger_menu::build,
+    },
+    Page {
+        name: "Icon Button",
+        slug: "icon-button",
+        build: icon_button::build,
     },
     Page {
         name: "Interactive Area Chart",

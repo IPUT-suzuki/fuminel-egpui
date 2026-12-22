@@ -126,6 +126,7 @@ mod scroll_progress_nav;
 mod scrollvelocitytext;
 mod search_field;
 mod selection_basket;
+mod setting_row;
 mod settle_modal;
 mod sheet;
 mod shooting_stars;
@@ -746,6 +747,11 @@ pub const PAGES: &[Page] = &[
         name: "Selection Basket",
         slug: "selection-basket",
         build: selection_basket::build,
+    },
+    Page {
+        name: "Setting Row",
+        slug: "setting-row",
+        build: setting_row::build,
     },
     Page {
         name: "SettleModal",

@@ -200,6 +200,7 @@ pub mod scroll_progress_nav;
 pub mod scrollvelocitytext;
 pub mod search_field;
 pub mod selection_basket;
+pub mod setting_row;
 pub mod settle_modal;
 pub mod sheet;
 pub mod shooting_stars;
@@ -394,6 +395,7 @@ pub use scroll_progress_nav::{NavSectionItem, ScrollProgressNav, ScrollProgressN
 pub use scrollvelocitytext::ScrollVelocityText;
 pub use search_field::SearchField;
 pub use selection_basket::{SelectionAction, SelectionActionVariant, SelectionBasket, SelectionBasketMode};
+pub use setting_row::SettingRow;
 pub use settle_modal::{SettleModal, SettleModalSize};
 pub use sheet::{Sheet, SheetColors, SheetMotion, SheetSide};
 pub use shooting_stars::{MeteorShower, ShootingStars, SpaceBackground};

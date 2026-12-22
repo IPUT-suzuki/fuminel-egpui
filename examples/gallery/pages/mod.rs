@@ -145,6 +145,7 @@ mod stepper;
 mod sticky_pages;
 mod story_card;
 mod stretch_switch;
+mod tab_strip;
 mod text_scramble_decoder;
 mod thinking_orb;
 mod torque_dial;
@@ -836,6 +837,11 @@ pub const PAGES: &[Page] = &[
         name: "StretchSwitch",
         slug: "stretch-switch",
         build: stretch_switch::build,
+    },
+    Page {
+        name: "Tab Strip",
+        slug: "tab-strip",
+        build: tab_strip::build,
     },
     Page {
         name: "Text Scramble Decoder",

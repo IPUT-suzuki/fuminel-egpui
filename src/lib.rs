@@ -220,6 +220,7 @@ pub mod sticky_pages;
 pub mod story_card;
 pub mod stretch_switch;
 mod svg_path;
+pub mod tab_strip;
 pub mod text_input;
 pub mod text_scramble_decoder;
 pub mod thinking_orb;
@@ -425,6 +426,7 @@ pub use stepper::{Step, StepPanels, StepState, Stepper, StepperColors, StepperMe
 pub use sticky_pages::{StickyPage, StickyPageItem, StickyPages};
 pub use story_card::{StoryCard, StoryCards};
 pub use stretch_switch::{StretchSwitch, StretchSwitchColors, StretchSwitchMetrics, StretchSwitchMotion};
+pub use tab_strip::{TabStrip, TabStripHandle, TabStripItem};
 pub use text_input::{TextInput, TextInputEvent};
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};
 pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};

@@ -1,5 +1,6 @@
 // Generated from lucide-static 1.31.0: the icons EasyUI's components and the demos on their pages import from
-// lucide-react. `sticky-note` was added by hand, for Fuminel.
+// lucide-react. `columns-2`, `file-plus`,
+// `folder-plus`, `pin`, `pin-off` and `sticky-note` were added by hand, for Fuminel.
 
 /// A [Lucide](https://lucide.dev) icon that EasyUI's components or their demos use. Each one's doc lists the names
 /// lucide-react imports it by.
@@ -69,6 +70,8 @@ pub enum IconName {
     Code,
     /// `code-xml`: `Code2`
     CodeXml,
+    /// `columns-2`: `Columns2`
+    Columns2,
     /// `command`: `Command`
     Command,
     /// `copy`: `Copy`
@@ -95,6 +98,8 @@ pub enum IconName {
     File,
     /// `file-code`: `FileCode`
     FileCode,
+    /// `file-plus`: `FilePlus`, its plus in the corner
+    FilePlus,
     /// `file-text`: `FileText`
     FileText,
     /// `film`: `Film`
@@ -105,6 +110,8 @@ pub enum IconName {
     Folder,
     /// `folder-input`: `FolderInput`
     FolderInput,
+    /// `folder-plus`: `FolderPlus`, its plus in the corner
+    FolderPlus,
     /// `funnel`: `Filter`
     Funnel,
     /// `git-commit-horizontal`: `GitCommit`
@@ -165,6 +172,10 @@ pub enum IconName {
     Pause,
     /// `play`: `Play`
     Play,
+    /// `pin`: `Pin`
+    Pin,
+    /// `pin-off`: `PinOff`
+    PinOff,
     /// `plus`: `Plus`
     Plus,
     /// `printer`: `Printer`
@@ -277,6 +288,7 @@ impl IconName {
             IconName::CloudCheck => "cloud-check",
             IconName::Code => "code",
             IconName::CodeXml => "code-xml",
+            IconName::Columns2 => "columns-2",
             IconName::Command => "command",
             IconName::Copy => "copy",
             IconName::CornerDownLeft => "corner-down-left",
@@ -290,11 +302,13 @@ impl IconName {
             IconName::EyeOff => "eye-off",
             IconName::File => "file",
             IconName::FileCode => "file-code",
+            IconName::FilePlus => "file-plus",
             IconName::FileText => "file-text",
             IconName::Film => "film",
             IconName::Focus => "focus",
             IconName::Folder => "folder",
             IconName::FolderInput => "folder-input",
+            IconName::FolderPlus => "folder-plus",
             IconName::Funnel => "funnel",
             IconName::GitCommitHorizontal => "git-commit-horizontal",
             IconName::GitPullRequest => "git-pull-request",
@@ -325,6 +339,8 @@ impl IconName {
             IconName::Paperclip => "paperclip",
             IconName::Pause => "pause",
             IconName::Play => "play",
+            IconName::Pin => "pin",
+            IconName::PinOff => "pin-off",
             IconName::Plus => "plus",
             IconName::Printer => "printer",
             IconName::Radio => "radio",
@@ -400,6 +416,7 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "cloud-check" => include_bytes!("../assets/icons/cloud-check.svg"),
         "code" => include_bytes!("../assets/icons/code.svg"),
         "code-xml" => include_bytes!("../assets/icons/code-xml.svg"),
+        "columns-2" => include_bytes!("../assets/icons/columns-2.svg"),
         "command" => include_bytes!("../assets/icons/command.svg"),
         "copy" => include_bytes!("../assets/icons/copy.svg"),
         "corner-down-left" => include_bytes!("../assets/icons/corner-down-left.svg"),
@@ -413,11 +430,13 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "eye-off" => include_bytes!("../assets/icons/eye-off.svg"),
         "file" => include_bytes!("../assets/icons/file.svg"),
         "file-code" => include_bytes!("../assets/icons/file-code.svg"),
+        "file-plus" => include_bytes!("../assets/icons/file-plus.svg"),
         "file-text" => include_bytes!("../assets/icons/file-text.svg"),
         "film" => include_bytes!("../assets/icons/film.svg"),
         "focus" => include_bytes!("../assets/icons/focus.svg"),
         "folder" => include_bytes!("../assets/icons/folder.svg"),
         "folder-input" => include_bytes!("../assets/icons/folder-input.svg"),
+        "folder-plus" => include_bytes!("../assets/icons/folder-plus.svg"),
         "funnel" => include_bytes!("../assets/icons/funnel.svg"),
         "git-commit-horizontal" => include_bytes!("../assets/icons/git-commit-horizontal.svg"),
         "git-pull-request" => include_bytes!("../assets/icons/git-pull-request.svg"),
@@ -448,6 +467,8 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "paperclip" => include_bytes!("../assets/icons/paperclip.svg"),
         "pause" => include_bytes!("../assets/icons/pause.svg"),
         "play" => include_bytes!("../assets/icons/play.svg"),
+        "pin" => include_bytes!("../assets/icons/pin.svg"),
+        "pin-off" => include_bytes!("../assets/icons/pin-off.svg"),
         "plus" => include_bytes!("../assets/icons/plus.svg"),
         "printer" => include_bytes!("../assets/icons/printer.svg"),
         "radio" => include_bytes!("../assets/icons/radio.svg"),

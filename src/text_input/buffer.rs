@@ -271,6 +271,15 @@ impl TextBuffer {
         self.selection_reversed = false;
     }
 
+    /// Selects the paragraph at a UTF-8 offset (what a triple click selects), without its line break.
+    pub fn select_paragraph_at(&mut self, offset: usize) {
+        let offset = offset.min(self.text.len());
+        let start = self.text[..offset].rfind('\n').map_or(0, |at| at + 1);
+        let end = self.text[offset..].find('\n').map_or(self.text.len(), |at| offset + at);
+        self.selected_range = start..end;
+        self.selection_reversed = false;
+    }
+
     /// Deletes the selection, or the character before the cursor.
     pub fn backspace(&mut self) {
         if self.selected_range.is_empty() {
@@ -521,6 +530,24 @@ mod tests {
         assert_eq!(buffer.selected_text(), Some("hello"));
         buffer.select_word_at("hello, big world".len());
         assert_eq!(buffer.selected_text(), Some("world"));
+    }
+
+    #[test]
+    fn a_triple_click_selects_the_paragraph() {
+        let mut buffer = buffer("");
+        buffer.set_multiline(true);
+        buffer.set_text("一\n二つ\n\n三");
+        for (offset, paragraph) in [
+            (0, 0..3),
+            (3, 0..3),
+            (4, 4..10),
+            (10, 4..10),
+            (11, 11..11),
+            (12, 12..15),
+        ] {
+            buffer.select_paragraph_at(offset);
+            assert_eq!(buffer.selected_range(), paragraph);
+        }
     }
 
     #[test]

@@ -67,8 +67,8 @@
 //!
 //! It moves and edits as a browser's field does: ←→ (⌥ by words, ⌘ to the line's ends on macOS; Ctrl by words
 //! elsewhere), Home and End, Shift to select, ⌘A, ⌘C, ⌘X and ⌘V (Ctrl elsewhere), Backspace and Delete (⌥ by words,
-//! ⌘ to the line's start), a double click selects a word and a triple click the whole text. A password field copies
-//! and cuts nothing. There is no undo.
+//! ⌘ to the line's start), a double click selects a word and a triple click the paragraph, which in a single-line
+//! field is the whole text. A password field copies and cuts nothing. There is no undo.
 //!
 //! The keys a field has no use for go to its owner as [`TextInputEvent`]s, and on to the parents' key handlers and
 //! key bindings: Enter, Escape, ↑ and ↓ (in a multiline field, only from its first and its last row), Tab, and
@@ -963,8 +963,10 @@ impl TextInput {
                 }
             }
             count if count >= 3 => {
-                self.buffer.select_all();
-                self.changed(cx);
+                if let Some((offset, _)) = self.offset_at(event.position) {
+                    self.buffer.select_paragraph_at(offset);
+                    self.changed(cx);
+                }
             }
             _ => {
                 self.selecting = true;

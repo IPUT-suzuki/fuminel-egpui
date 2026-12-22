@@ -374,7 +374,8 @@ impl Element for TextElement {
             }
             layout.origin.x -= scroll_x;
         }
-        let cursor = (input.buffer.selected_range().is_empty() && focused && input.cursor_visible).then(|| {
+        let caret = focused && input.cursor_visible && !input.read_only;
+        let cursor = (input.buffer.selected_range().is_empty() && caret).then(|| {
             let at = layout.position_with_row(cursor_at, input.visual_line).0;
             // A browser's caret is about as tall as the font, centered on the line.
             let height = input
@@ -409,11 +410,15 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let (focus, disabled, multiline) = {
+        let (focus, editable, multiline) = {
             let input = self.input.read(cx);
-            (input.focus.clone(), input.disabled, input.buffer.is_multiline())
+            (
+                input.focus.clone(),
+                !input.disabled && !input.read_only,
+                input.buffer.is_multiline(),
+            )
         };
-        if !disabled {
+        if editable {
             window.handle_input(&focus, ElementInputHandler::new(bounds, self.input.clone()), cx);
         }
         // A press of the mouse anywhere in the window: the focus it moves came from the mouse (see `key_last`).

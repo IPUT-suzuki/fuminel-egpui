@@ -68,12 +68,14 @@ mod glyph_matrix;
 mod gooey_menu;
 mod gravity_particle_burst;
 mod hamburger_menu;
+mod icon_button;
 mod interactive_area_chart;
 mod interactive_timeline;
 mod intro_loader;
 mod ios_search_bar;
 mod liquid_ripple_button;
 mod liquid_toggle;
+mod list_row;
 mod live_line_chart;
 mod loader;
 mod lock_input;
@@ -118,6 +120,7 @@ mod rocket_party_popper;
 mod schedule_planner;
 mod scroll_progress_nav;
 mod scrollvelocitytext;
+mod search_field;
 mod selection_basket;
 mod settle_modal;
 mod sheet;
@@ -142,6 +145,7 @@ mod stepper;
 mod sticky_pages;
 mod story_card;
 mod stretch_switch;
+mod tab_strip;
 mod text_scramble_decoder;
 mod thinking_orb;
 mod torque_dial;
@@ -450,6 +454,11 @@ pub const PAGES: &[Page] = &[
         build: hamburger_menu::build,
     },
     Page {
+        name: "Icon Button",
+        slug: "icon-button",
+        build: icon_button::build,
+    },
+    Page {
         name: "Interactive Area Chart",
         slug: "interactive-area-chart",
         build: interactive_area_chart::build,
@@ -478,6 +487,11 @@ pub const PAGES: &[Page] = &[
         name: "Liquid Toggle",
         slug: "liquid-toggle",
         build: liquid_toggle::build,
+    },
+    Page {
+        name: "List Row",
+        slug: "list-row",
+        build: list_row::build,
     },
     Page {
         name: "Live Line Chart",
@@ -700,6 +714,11 @@ pub const PAGES: &[Page] = &[
         build: scrollvelocitytext::build,
     },
     Page {
+        name: "Search Field",
+        slug: "search-field",
+        build: search_field::build,
+    },
+    Page {
         name: "Selection Basket",
         slug: "selection-basket",
         build: selection_basket::build,
@@ -818,6 +837,11 @@ pub const PAGES: &[Page] = &[
         name: "StretchSwitch",
         slug: "stretch-switch",
         build: stretch_switch::build,
+    },
+    Page {
+        name: "Tab Strip",
+        slug: "tab-strip",
+        build: tab_strip::build,
     },
     Page {
         name: "Text Scramble Decoder",

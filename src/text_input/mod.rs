@@ -447,6 +447,21 @@ impl TextInput {
         self.invalidate(cx);
     }
 
+    /// Changes the size of the text, the height of a line and the font (`None` is the parent's), keeping the text, the
+    /// cursor and what can be undone.
+    pub fn set_text_style(
+        &mut self,
+        size: Pixels,
+        line_height: impl Into<DefiniteLength>,
+        font_family: Option<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        self.text_size = Some(size);
+        self.line_height = Some(line_height.into());
+        self.font_family = font_family;
+        self.invalidate(cx);
+    }
+
     /// Whether the field is disabled.
     pub fn is_disabled(&self) -> bool {
         self.disabled

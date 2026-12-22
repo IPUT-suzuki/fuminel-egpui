@@ -101,6 +101,7 @@ mod nimbu_mirchi;
 mod not_found;
 mod notification_bell;
 mod notification_stack;
+mod number_field;
 mod orbital_loading_ring;
 mod origin_dropdown;
 mod otp_input;
@@ -131,6 +132,7 @@ mod scroll_progress_nav;
 mod scrollvelocitytext;
 mod search_field;
 mod selection_basket;
+mod setting_group;
 mod setting_row;
 mod settle_modal;
 mod sheet;
@@ -168,6 +170,7 @@ mod unfold_accordion;
 mod velocity_toast;
 mod wallet_balance;
 mod wallet_card;
+mod wave_slider;
 mod wave_transition;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -626,6 +629,11 @@ pub const PAGES: &[Page] = &[
         build: notification_stack::build,
     },
     Page {
+        name: "Number Field",
+        slug: "number-field",
+        build: number_field::build,
+    },
+    Page {
         name: "Orbital Loading Ring",
         slug: "orbital-loading-ring",
         build: orbital_loading_ring::build,
@@ -779,6 +787,11 @@ pub const PAGES: &[Page] = &[
         name: "Selection Basket",
         slug: "selection-basket",
         build: selection_basket::build,
+    },
+    Page {
+        name: "Setting Group",
+        slug: "setting-group",
+        build: setting_group::build,
     },
     Page {
         name: "Setting Row",
@@ -964,6 +977,11 @@ pub const PAGES: &[Page] = &[
         name: "Wallet Card",
         slug: "wallet-card",
         build: wallet_card::build,
+    },
+    Page {
+        name: "Wave Slider",
+        slug: "wave-slider",
+        build: wave_slider::build,
     },
     Page {
         name: "Wave Transition",

@@ -1,5 +1,5 @@
 // Generated from lucide-static 1.31.0: the icons EasyUI's components and the demos on their pages import from
-// lucide-react.
+// lucide-react. `sticky-note` was added by hand, for Fuminel.
 
 /// A [Lucide](https://lucide.dev) icon that EasyUI's components or their demos use. Each one's doc lists the names
 /// lucide-react imports it by.
@@ -201,6 +201,8 @@ pub enum IconName {
     SlidersHorizontal,
     /// `sparkles`: `Sparkles`
     Sparkles,
+    /// `sticky-note`: `StickyNote`, upside down, to tell it from a file
+    StickyNote,
     /// `store`: `Store`
     Store,
     /// `sun`: `Sun`
@@ -341,6 +343,7 @@ impl IconName {
             IconName::ShieldCheck => "shield-check",
             IconName::SlidersHorizontal => "sliders-horizontal",
             IconName::Sparkles => "sparkles",
+            IconName::StickyNote => "sticky-note",
             IconName::Store => "store",
             IconName::Sun => "sun",
             IconName::Terminal => "terminal",
@@ -463,6 +466,7 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "shield-check" => include_bytes!("../assets/icons/shield-check.svg"),
         "sliders-horizontal" => include_bytes!("../assets/icons/sliders-horizontal.svg"),
         "sparkles" => include_bytes!("../assets/icons/sparkles.svg"),
+        "sticky-note" => include_bytes!("../assets/icons/sticky-note.svg"),
         "store" => include_bytes!("../assets/icons/store.svg"),
         "sun" => include_bytes!("../assets/icons/sun.svg"),
         "terminal" => include_bytes!("../assets/icons/terminal.svg"),

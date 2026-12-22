@@ -75,6 +75,7 @@ mod intro_loader;
 mod ios_search_bar;
 mod liquid_ripple_button;
 mod liquid_toggle;
+mod list_row;
 mod live_line_chart;
 mod loader;
 mod lock_input;
@@ -484,6 +485,11 @@ pub const PAGES: &[Page] = &[
         name: "Liquid Toggle",
         slug: "liquid-toggle",
         build: liquid_toggle::build,
+    },
+    Page {
+        name: "List Row",
+        slug: "list-row",
+        build: list_row::build,
     },
     Page {
         name: "Live Line Chart",

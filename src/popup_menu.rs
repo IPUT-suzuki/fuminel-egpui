@@ -37,6 +37,7 @@ type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct PopupMenuItem {
     label: SharedString,
     icon: Option<Icon>,
+    checked: bool,
     disabled: bool,
     on_select: Option<Handler>,
     submenu: Vec<PopupMenuItem>,
@@ -48,6 +49,7 @@ impl PopupMenuItem {
         Self {
             label: label.into(),
             icon: None,
+            checked: false,
             disabled: false,
             on_select: None,
             submenu: Vec::new(),
@@ -57,6 +59,12 @@ impl PopupMenuItem {
     /// The icon before the label.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Whether it is the one in use among several: a check mark is drawn at its right end.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
         self
     }
 
@@ -95,6 +103,9 @@ impl PopupMenuItem {
                     .map(|icon| icon.size(px(14.)).color(theme.text_secondary)),
             )
             .child(div().flex_1().min_w_0().truncate().child(self.label.clone()))
+            .when(self.checked, |row| {
+                row.child(Icon::new(IconName::Check).size(px(14.)).color(theme.text_secondary))
+            })
             .when(!self.submenu.is_empty(), |row| {
                 row.child(Icon::new(IconName::ChevronRight).size(px(14.)).color(theme.text_muted))
             })

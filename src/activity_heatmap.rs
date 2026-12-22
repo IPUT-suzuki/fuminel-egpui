@@ -10,6 +10,7 @@
 //! - `role="img"`, `ariaLabel`, the live region for screen readers and `className` are left out: EGPUI fills no
 //!   accessibility tree.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`ActivityHeatmap::animated`].
+//! - [`HeatmapMode::Month`] and [`ActivityHeatmap::grid_only`] are not EasyUI's; they were added for Fuminel's library.
 //! - Escape with a day chosen drops the choice and is not passed on to what holds the chart.
 
 use std::{collections::HashMap, rc::Rc};
@@ -85,12 +86,14 @@ pub enum HeatmapMode {
     Calendar,
     /// A weekday × hour grid.
     Hours,
+    /// The month of the last day as a wall calendar: a row per week, and each day's number in its cell.
+    Month,
 }
 
 /// The first day of the calendar's weeks: the same type as the calendar's.
 pub use crate::calendar::WeekStart;
 
-/// A grid of cells shaded by value: a calendar of days, or a week of hours. Narrow screens show fewer weeks; hovering
+/// A grid of cells shaded by value: a calendar of days, a month, or a week of hours. Narrow screens show fewer weeks; hovering
 /// a cell shows its value.
 ///
 /// ```no_run
@@ -127,6 +130,7 @@ pub struct ActivityHeatmap {
     colors: Option<ColorsEdit>,
     tooltip_in_window: bool,
     appeared_at: Option<AppearedAt>,
+    grid_only: bool,
 }
 
 impl ActivityHeatmap {
@@ -162,10 +166,11 @@ impl ActivityHeatmap {
             colors: None,
             tooltip_in_window: true,
             appeared_at: None,
+            grid_only: false,
         }
     }
 
-    /// A calendar of days, or a weekday × hour grid.
+    /// A calendar of days, a month, or a weekday × hour grid.
     pub fn mode(mut self, mode: HeatmapMode) -> Self {
         self.mode = mode;
         self
@@ -305,6 +310,12 @@ impl ActivityHeatmap {
         self
     }
 
+    /// Whether to leave out the line above the grid and the legend below it, for a place that writes its own.
+    pub fn grid_only(mut self, grid_only: bool) -> Self {
+        self.grid_only = grid_only;
+        self
+    }
+
     /// The focus handle of the grid, to focus it or to scroll to it, in place of one of its own.
     pub fn focus_handle(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
@@ -351,6 +362,9 @@ impl ActivityHeatmap {
         if self.mode == HeatmapMode::Hours {
             return format!("{total} {} per week", self.unit);
         }
+        if self.mode == HeatmapMode::Month {
+            return format!("{total} {} this month", self.unit);
+        }
         let span = if cols >= 52 {
             "year".to_string()
         } else if cols >= 8 {
@@ -364,6 +378,8 @@ impl ActivityHeatmap {
 
 const LEVEL_MIX: [f32; 5] = [0., 28., 52., 76., 100.];
 const TOP: f32 = 18.;
+/// The weeks of a month's grid: room for a month that starts late in its first week.
+const MONTH_WEEKS: usize = 6;
 
 #[derive(Clone)]
 struct HeatCell {
@@ -436,6 +452,30 @@ fn today() -> i64 {
     seconds.div_euclid(86_400)
 }
 
+/// The first weekday of a week, from Sunday.
+fn first_weekday(week_start: WeekStart) -> usize {
+    if week_start == WeekStart::Monday { 1 } else { 0 }
+}
+
+/// The value of each day in the data, and the last day to show.
+fn calendar_days(heatmap: &ActivityHeatmap) -> (HashMap<i64, f64>, i64) {
+    let mut map: HashMap<i64, f64> = HashMap::new();
+    let mut max_day = None::<i64>;
+    for d in &heatmap.data {
+        let Some(day) = chart::parse_day(&d.date) else { continue };
+        let v = if d.value.is_finite() { d.value.max(0.) } else { 0. };
+        *map.entry(day).or_insert(0.) += v;
+        max_day = Some(max_day.map_or(day, |m| m.max(day)));
+    }
+    let end_day = heatmap
+        .end_date
+        .as_ref()
+        .and_then(|d| chart::parse_day(d))
+        .or(max_day)
+        .unwrap_or_else(today);
+    (map, end_day)
+}
+
 /// The cells, their quartile thresholds, the total and the busiest cell, as EasyUI's `model`.
 fn build_model(heatmap: &ActivityHeatmap, cols: usize) -> Model {
     let mut cells = Vec::new();
@@ -457,22 +497,25 @@ fn build_model(heatmap: &ActivityHeatmap, cols: usize) -> Model {
                 }
             }
         }
-        _ => {
-            let mut map: HashMap<i64, f64> = HashMap::new();
-            let mut max_day = None::<i64>;
-            for d in &heatmap.data {
-                let Some(day) = chart::parse_day(&d.date) else { continue };
-                let v = if d.value.is_finite() { d.value.max(0.) } else { 0. };
-                *map.entry(day).or_insert(0.) += v;
-                max_day = Some(max_day.map_or(day, |m| m.max(day)));
+        HeatmapMode::Month => {
+            let (map, end_day) = calendar_days(heatmap);
+            let (year, month, _) = chart::civil_from_days(end_day);
+            first = chart::days_from_civil(year, month, 1);
+            let before = (chart::weekday(first) + 7 - first_weekday(heatmap.week_start)) % 7;
+            let days = (first..).take_while(|day| chart::civil_from_days(*day).1 == month);
+            for (at, day) in days.enumerate() {
+                cells.push(HeatCell {
+                    c: (before + at) % 7,
+                    r: (before + at) / 7,
+                    v: map.get(&day).copied().unwrap_or(0.),
+                    title: day_title(day, heatmap.day_title.as_ref()),
+                    day: Some(day),
+                });
             }
-            let end_day = heatmap
-                .end_date
-                .as_ref()
-                .and_then(|d| chart::parse_day(d))
-                .or(max_day)
-                .unwrap_or_else(today);
-            let week_start = if heatmap.week_start == WeekStart::Monday { 1 } else { 0 };
+        }
+        HeatmapMode::Calendar => {
+            let (map, end_day) = calendar_days(heatmap);
+            let week_start = first_weekday(heatmap.week_start) as i64;
             let last_col_start = end_day - ((chart::weekday(end_day) as i64 - week_start + 7) % 7);
             first = last_col_start - (cols as i64 - 1) * 7;
             for c in 0..cols {
@@ -590,6 +633,10 @@ type Band = (f32, f32, f32, f32, f32);
 struct Scene {
     cells: Vec<PaintedCell>,
     top_labels: Vec<(f32, String)>,
+    /// Where a label over the grid stands on its place.
+    top_anchor: Anchor,
+    /// The numbers in the cells of a month: the middle of each, the number and its color.
+    numbers: Vec<(f32, f32, String, Hsla)>,
     row_names: Vec<(f32, String)>,
     bands: Option<[Band; 2]>,
     ring: (f32, f32, f32, f32, f32, f32),
@@ -618,18 +665,23 @@ impl RenderOnce for ActivityHeatmap {
         let anim = self.animated;
 
         let hours = self.mode == HeatmapMode::Hours;
+        let month = self.mode == HeatmapMode::Month;
+        let rows = if month { MONTH_WEEKS } else { 7 };
         let narrow = width < 440.;
-        let lw = self.label_width.unwrap_or(match (hours, narrow) {
-            (true, true) => 30.,
-            (true, false) => 36.,
-            (false, true) => 18.,
-            (false, false) => 30.,
+        let lw = self.label_width.unwrap_or(match (self.mode, narrow) {
+            (HeatmapMode::Month, _) => 0.,
+            (HeatmapMode::Hours, true) => 30.,
+            (HeatmapMode::Hours, false) => 36.,
+            (HeatmapMode::Calendar, true) => 18.,
+            (HeatmapMode::Calendar, false) => 30.,
         });
         let colors = self.resolved_colors(&theme);
         let gap = if hours && narrow { 2. } else { 3. };
         let inner_w = (width - lw).max(40.);
         let cols = if hours {
             24
+        } else if month {
+            7
         } else {
             let fit = ((inner_w + gap) / (self.min_cell + gap)).floor().max(0.) as usize;
             self.weeks.min(fit).clamp(4.min(self.weeks), self.weeks)
@@ -637,12 +689,14 @@ impl RenderOnce for ActivityHeatmap {
         let column_w = (inner_w - (cols as f32 - 1.) * gap) / cols as f32;
         let (cw, ch) = if hours {
             (column_w, column_w.clamp(10., 22.))
+        } else if month {
+            (column_w, column_w.clamp(10., 16.))
         } else {
             let cell = column_w.min(16.);
             (cell, cell)
         };
         let geo = Geometry { lw, gap, cw, ch, cols };
-        let svg_h = TOP + 7. * ch + 6. * gap + 2.;
+        let svg_h = TOP + rows as f32 * ch + (rows as f32 - 1.) * gap + 2.;
         let model = Rc::new(build_model(&self, cols));
         let active = state.read(cx).active.filter(|(c, r)| model.find(*c, *r).is_some());
         let cur = active.and_then(|(c, r)| model.find(c, r)).cloned();
@@ -650,6 +704,11 @@ impl RenderOnce for ActivityHeatmap {
         let top_labels: Vec<(f32, String)> = if hours {
             let every = if cw < 14. { 6 } else { 3 };
             (0..24).step_by(every).map(|c| (geo.gx(c), c.to_string())).collect()
+        } else if month {
+            let start = first_weekday(self.week_start);
+            (0..7)
+                .map(|c| (geo.gx(c) + cw / 2., self.weekday_names[(start + c) % 7].to_string()))
+                .collect()
         } else {
             month_labels(model.first, cols, &self.month_names, self.skip_short_first_month)
                 .into_iter()
@@ -670,8 +729,10 @@ impl RenderOnce for ActivityHeatmap {
                     (geo.gy(r) + ch / 2., text)
                 })
                 .collect()
+        } else if month {
+            Vec::new()
         } else {
-            let week_start = if self.week_start == WeekStart::Monday { 1 } else { 0 };
+            let week_start = first_weekday(self.week_start);
             [1usize, 3, 5]
                 .iter()
                 .map(|k| {
@@ -727,6 +788,22 @@ impl RenderOnce for ActivityHeatmap {
         if entering {
             window.request_animation_frame();
         }
+        let numbers = if month {
+            let dark = theme.is_dark();
+            let on_cell = |level: usize| match level {
+                0 => colors.muted,
+                3.. if dark => chart::hex(NEUTRAL_900),
+                _ => colors.summary,
+            };
+            let days = model.cells.iter().filter_map(|x| {
+                let (_, _, d) = chart::civil_from_days(x.day?);
+                let color = on_cell(model.level(x.v));
+                Some((geo.gx(x.c) + cw / 2., geo.gy(x.r) + ch / 2., d.to_string(), color))
+            });
+            days.collect()
+        } else {
+            Vec::new()
+        };
 
         let fade = Tween::ease_in_out(0.15);
         let bands = hours.then(|| {
@@ -786,6 +863,8 @@ impl RenderOnce for ActivityHeatmap {
         let scene = Rc::new(Scene {
             cells,
             top_labels,
+            top_anchor: if month { Anchor::Middle } else { Anchor::Start },
+            numbers,
             row_names,
             bands,
             ring,
@@ -830,7 +909,7 @@ impl RenderOnce for ActivityHeatmap {
         let plot = {
             let state = state.clone();
             let model = model.clone();
-            let surface = (lw, TOP, cols as f32 * (cw + gap), 7. * (ch + gap));
+            let surface = (lw, TOP, cols as f32 * (cw + gap), rows as f32 * (ch + gap));
             canvas(
                 move |bounds, window, _| {
                     let surface = gpui::Bounds::new(
@@ -852,7 +931,7 @@ impl RenderOnce for ActivityHeatmap {
                             origin,
                             (*x, 11.),
                             text,
-                            Anchor::Start,
+                            scene.top_anchor,
                             Baseline::Alphabetic,
                             &label,
                         );
@@ -877,6 +956,19 @@ impl RenderOnce for ActivityHeatmap {
                     }
                     for cell in &scene.cells {
                         chart::rect(window, origin, cell.x, cell.y, cell.w, cell.h, cell.radius, cell.color);
+                    }
+                    for (x, y, text, color) in &scene.numbers {
+                        let number = TextStyle::new(cx, 10., *color);
+                        chart::text(
+                            window,
+                            cx,
+                            origin,
+                            (*x, *y),
+                            text,
+                            Anchor::Middle,
+                            Baseline::Middle,
+                            &number,
+                        );
                     }
                     let (x, y, w, h, radius, opacity) = scene.ring;
                     if opacity > 0. {
@@ -965,6 +1057,7 @@ impl RenderOnce for ActivityHeatmap {
             )
             .child(self.legend.1.clone());
 
+        let grid_only = self.grid_only;
         let focus = state.read(cx).focus.clone();
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let key_focus = focus.clone();
@@ -975,7 +1068,7 @@ impl RenderOnce for ActivityHeatmap {
             .w_full()
             .line_height(relative(1.5))
             .child(size_state.probe())
-            .child(header)
+            .when(!grid_only, |heatmap| heatmap.child(header))
             .child(
                 div()
                     .id(key(&id, "grid"))
@@ -1008,7 +1101,8 @@ impl RenderOnce for ActivityHeatmap {
                         };
                         cx.stop_propagation();
                         key_state.update(cx, |s, cx| {
-                            let from = s.active.unwrap_or((cols - 1, 0));
+                            let last = key_model.cells.last().filter(|_| month).map(|cell| (cell.c, cell.r));
+                            let from = s.active.or(last).unwrap_or((cols - 1, 0));
                             let next = (
                                 (from.0 as i64 + dc).clamp(0, cols as i64 - 1) as usize,
                                 (from.1 as i64 + dr).clamp(0, 6) as usize,
@@ -1028,7 +1122,7 @@ impl RenderOnce for ActivityHeatmap {
                             .child(focus::outline(theme.rounded_md(), 2., 2., colors.focus_outline))
                     }),
             )
-            .child(legend)
+            .when(!grid_only, |heatmap| heatmap.child(legend))
     }
 }
 
@@ -1047,6 +1141,21 @@ mod tests {
         assert_eq!(last.title, "Wed, Oct 21, 2026");
         assert_eq!(model.cells.len(), 52 * 7 + 4);
         assert_eq!(model.level(5.), 1);
+    }
+
+    #[test]
+    fn a_month_starts_on_its_weekday() {
+        let heatmap = ActivityHeatmap::new("t")
+            .mode(HeatmapMode::Month)
+            .data(vec![HeatDay::new("2026-12-22", 3.)]);
+        let model = build_model(&heatmap, 7);
+        // 2026-12-01 is a Tuesday, and the month goes on to its last day past the last one with a value.
+        assert_eq!((model.cells[0].c, model.cells[0].r), (2, 0));
+        assert_eq!(model.cells.len(), 31);
+        assert_eq!((model.cells[21].c, model.cells[21].r, model.cells[21].v), (2, 3, 3.));
+        // From Monday, a Tuesday is the second column.
+        let model = build_model(&heatmap.week_start(WeekStart::Monday), 7);
+        assert_eq!((model.cells[0].c, model.cells[0].r), (1, 0));
     }
 
     #[test]

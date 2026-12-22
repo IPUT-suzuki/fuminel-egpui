@@ -38,6 +38,7 @@ impl Render for PopupMenuPage {
                 ]))
                 .item(item("Copy to the right", IconName::Copy).disabled(true))
                 .separator()
+                .item(item("Pinned", IconName::Pin).checked(true))
                 .item(item("Close", IconName::X))
                 .on_close({
                     let page = page.clone();

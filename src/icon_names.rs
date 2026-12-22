@@ -1,6 +1,6 @@
 // Generated from lucide-static 1.31.0: the icons EasyUI's components and the demos on their pages import from
 // lucide-react. `columns-2`, `file-plus`,
-// `folder-plus`, `pin`, `pin-off` and `sticky-note` were added by hand, for Fuminel.
+// `folder-plus`, `library`, `pin`, `pin-off` and `sticky-note` were added by hand, for Fuminel.
 
 /// A [Lucide](https://lucide.dev) icon that EasyUI's components or their demos use. Each one's doc lists the names
 /// lucide-react imports it by.
@@ -134,6 +134,8 @@ pub enum IconName {
     Layers,
     /// `layout-grid`: `LayoutGrid`
     LayoutGrid,
+    /// `library`: `Library`
+    Library,
     /// `list`: `List`
     List,
     /// `loader-circle`: `Loader2`
@@ -320,6 +322,7 @@ impl IconName {
             IconName::Info => "info",
             IconName::Layers => "layers",
             IconName::LayoutGrid => "layout-grid",
+            IconName::Library => "library",
             IconName::List => "list",
             IconName::LoaderCircle => "loader-circle",
             IconName::Lock => "lock",
@@ -448,6 +451,7 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "info" => include_bytes!("../assets/icons/info.svg"),
         "layers" => include_bytes!("../assets/icons/layers.svg"),
         "layout-grid" => include_bytes!("../assets/icons/layout-grid.svg"),
+        "library" => include_bytes!("../assets/icons/library.svg"),
         "list" => include_bytes!("../assets/icons/list.svg"),
         "loader-circle" => include_bytes!("../assets/icons/loader-circle.svg"),
         "lock" => include_bytes!("../assets/icons/lock.svg"),

@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod activity_feed;
 mod activity_heatmap;
+mod add_tile;
 mod advanced_data_table;
 mod ai_agent_activity;
 mod ai_image_reveal;
@@ -105,6 +106,7 @@ mod origin_dropdown;
 mod otp_input;
 mod package_box;
 mod panel_text;
+mod paper_folder;
 mod particle_delete;
 mod payment_receipt_printer;
 mod payment_status;
@@ -121,6 +123,7 @@ mod pull_to_refresh;
 mod rainbow_button;
 mod recovery_ledger;
 mod resize_handle;
+mod resume_card;
 mod reveal_card;
 mod rocket_party_popper;
 mod schedule_planner;
@@ -648,6 +651,11 @@ pub const PAGES: &[Page] = &[
         build: panel_text::build,
     },
     Page {
+        name: "Paper Folder",
+        slug: "paper-folder",
+        build: paper_folder::build,
+    },
+    Page {
         name: "Particle Delete",
         slug: "particle-delete",
         build: particle_delete::build,
@@ -726,6 +734,16 @@ pub const PAGES: &[Page] = &[
         name: "Resize Handle",
         slug: "resize-handle",
         build: resize_handle::build,
+    },
+    Page {
+        name: "Resume Card",
+        slug: "resume-card",
+        build: resume_card::build,
+    },
+    Page {
+        name: "Add Tile",
+        slug: "add-tile",
+        build: add_tile::build,
     },
     Page {
         name: "Reveal Card",

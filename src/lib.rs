@@ -81,6 +81,7 @@ mod vector;
 
 pub mod activity_feed;
 pub mod activity_heatmap;
+pub mod add_tile;
 pub mod advanced_data_table;
 pub mod ai_agent_activity;
 pub mod ai_image_reveal;
@@ -179,6 +180,7 @@ pub mod origin_dropdown;
 pub mod otp_input;
 pub mod package_box;
 pub mod panel_text;
+pub mod paper_folder;
 pub mod particle_delete;
 pub mod payment_receipt_printer;
 pub mod payment_status;
@@ -195,6 +197,7 @@ pub mod pull_to_refresh;
 pub mod rainbow_button;
 pub mod recovery_ledger;
 pub mod resize_handle;
+pub mod resume_card;
 pub mod reveal_card;
 pub mod rocket_party_popper;
 pub mod schedule_planner;
@@ -251,6 +254,7 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use activity_feed::ActivityFeed;
 pub use activity_heatmap::{ActivityHeatmap, ActivityHeatmapColors, HeatDay, HeatmapMode};
+pub use add_tile::AddTile;
 pub use advanced_data_table::{AdvancedDataTable, AdvancedDataTableRow, ColumnDef};
 pub use ai_agent_activity::{
     AIAgentActivity, AIAgentActivityColors, AIAgentActivityMetrics, AIAgentActivityVariant, ActivityStatus,
@@ -364,6 +368,7 @@ pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
 pub use otp_input::{OTPInput, OTPInputColors, OTPInputMetrics, OTPInputSelectors};
 pub use package_box::{PackageBox, PackageBoxColors, PackageSlip, PackageSlipItem};
 pub use panel_text::{PanelEmpty, PanelHeading, PanelNote};
+pub use paper_folder::{PaperFolder, PaperFolderSwatch, PaperFolderTone};
 pub use particle_delete::{
     DissolveDirection, ParticleDelete, ParticleDeleteContainer, ParticleDeleteHandle, ParticleDeleteIcon,
     ParticleDeleteItem, ParticleDeleteOptions,
@@ -394,6 +399,7 @@ pub use pull_to_refresh::{
 pub use rainbow_button::{RainbowButton, RainbowButtonSize, RainbowButtonVariant};
 pub use recovery_ledger::{LedgerDetails, LedgerEntry, LedgerVariant, RecoveryLedger};
 pub use resize_handle::ResizeHandle;
+pub use resume_card::ResumeCard;
 pub use reveal_card::RevealCard;
 pub use rocket_party_popper::RocketPartyPopper;
 pub use schedule_planner::{SchedulePlanner, ScheduleTask, ScheduleTaskColor, ScheduleViewMode};

@@ -131,6 +131,7 @@ pub mod evil_eye;
 pub mod expandable_data_row;
 pub mod expandable_search;
 pub mod faq;
+pub mod fit_text;
 pub mod floating_action_dock;
 pub mod focus;
 pub mod focus_mode;
@@ -313,6 +314,7 @@ pub use expandable_data_row::{
 };
 pub use expandable_search::ExpandableSearch;
 pub use faq::{FAQ, FAQIconStyle, FAQItem, FAQVariant};
+pub use fit_text::fit_text;
 pub use floating_action_dock::{DockItem, FloatingActionDock};
 pub use focus_mode::{FocusMode, FocusModeItem};
 pub use form::{Form, FormControl, FormDescription, FormItem, FormLabel, FormMessage};

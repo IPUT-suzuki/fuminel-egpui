@@ -59,6 +59,7 @@ mod evil_eye;
 mod expandable_data_row;
 mod expandable_search;
 mod faq;
+mod fit_text;
 mod floating_action_dock;
 mod focus_mode;
 mod form;
@@ -414,6 +415,11 @@ pub const PAGES: &[Page] = &[
         name: "FAQ",
         slug: "faq",
         build: faq::build,
+    },
+    Page {
+        name: "Fit Text",
+        slug: "fit-text",
+        build: fit_text::build,
     },
     Page {
         name: "Floating Action Dock",

@@ -120,6 +120,7 @@ mod rocket_party_popper;
 mod schedule_planner;
 mod scroll_progress_nav;
 mod scrollvelocitytext;
+mod search_field;
 mod selection_basket;
 mod settle_modal;
 mod sheet;
@@ -710,6 +711,11 @@ pub const PAGES: &[Page] = &[
         name: "Scroll Velocity Text",
         slug: "scrollvelocitytext",
         build: scrollvelocitytext::build,
+    },
+    Page {
+        name: "Search Field",
+        slug: "search-field",
+        build: search_field::build,
     },
     Page {
         name: "Selection Basket",

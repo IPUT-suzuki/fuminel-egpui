@@ -192,6 +192,7 @@ pub mod prompt_input;
 pub mod pull_to_refresh;
 pub mod rainbow_button;
 pub mod recovery_ledger;
+pub mod resize_handle;
 pub mod reveal_card;
 pub mod rocket_party_popper;
 pub mod schedule_planner;
@@ -385,6 +386,7 @@ pub use pull_to_refresh::{
 };
 pub use rainbow_button::{RainbowButton, RainbowButtonSize, RainbowButtonVariant};
 pub use recovery_ledger::{LedgerDetails, LedgerEntry, LedgerVariant, RecoveryLedger};
+pub use resize_handle::ResizeHandle;
 pub use reveal_card::RevealCard;
 pub use rocket_party_popper::RocketPartyPopper;
 pub use schedule_planner::{SchedulePlanner, ScheduleTask, ScheduleTaskColor, ScheduleViewMode};

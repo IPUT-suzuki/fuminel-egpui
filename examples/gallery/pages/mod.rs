@@ -118,6 +118,7 @@ mod prompt_input;
 mod pull_to_refresh;
 mod rainbow_button;
 mod recovery_ledger;
+mod resize_handle;
 mod reveal_card;
 mod rocket_party_popper;
 mod schedule_planner;
@@ -705,6 +706,11 @@ pub const PAGES: &[Page] = &[
         name: "Recovery Ledger",
         slug: "recovery-ledger",
         build: recovery_ledger::build,
+    },
+    Page {
+        name: "Resize Handle",
+        slug: "resize-handle",
+        build: resize_handle::build,
     },
     Page {
         name: "Reveal Card",

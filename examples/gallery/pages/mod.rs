@@ -103,6 +103,7 @@ mod orbital_loading_ring;
 mod origin_dropdown;
 mod otp_input;
 mod package_box;
+mod panel_text;
 mod particle_delete;
 mod payment_receipt_printer;
 mod payment_status;
@@ -629,6 +630,11 @@ pub const PAGES: &[Page] = &[
         name: "Package Box",
         slug: "package-box",
         build: package_box::build,
+    },
+    Page {
+        name: "Panel Text",
+        slug: "panel-text",
+        build: panel_text::build,
     },
     Page {
         name: "Particle Delete",

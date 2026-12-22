@@ -177,6 +177,7 @@ pub mod orbital_loading_ring;
 pub mod origin_dropdown;
 pub mod otp_input;
 pub mod package_box;
+pub mod panel_text;
 pub mod particle_delete;
 pub mod payment_receipt_printer;
 pub mod payment_status;
@@ -355,6 +356,7 @@ pub use orbital_loading_ring::{OrbitalLoadingRing, OrbitalVariant};
 pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
 pub use otp_input::{OTPInput, OTPInputColors, OTPInputMetrics, OTPInputSelectors};
 pub use package_box::{PackageBox, PackageBoxColors, PackageSlip, PackageSlipItem};
+pub use panel_text::{PanelEmpty, PanelHeading, PanelNote};
 pub use particle_delete::{
     DissolveDirection, ParticleDelete, ParticleDeleteContainer, ParticleDeleteHandle, ParticleDeleteIcon,
     ParticleDeleteItem, ParticleDeleteOptions,

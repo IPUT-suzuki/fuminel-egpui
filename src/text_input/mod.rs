@@ -151,6 +151,7 @@ pub struct TextInput {
     password: bool,
     revealed: bool,
     disabled: bool,
+    read_only: bool,
     submit_on_enter: bool,
     tab_navigation: bool,
     tab_stop: bool,
@@ -234,6 +235,7 @@ impl TextInput {
             password: false,
             revealed: false,
             disabled: false,
+            read_only: false,
             submit_on_enter: false,
             tab_navigation: true,
             tab_stop: true,
@@ -454,6 +456,22 @@ impl TextInput {
     pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
         self.set_disabled_inner(disabled);
         cx.notify();
+    }
+
+    /// Whether the text can only be read.
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    /// Stops the text from being edited in the field, or lets it be again (an `<input>`'s `readOnly`). It still takes the
+    /// focus, and its text can be selected and copied; [`TextInput::set_value`] and [`TextInput::insert`] still change
+    /// it.
+    pub fn set_read_only(&mut self, read_only: bool, cx: &mut Context<Self>) {
+        if self.read_only != read_only {
+            self.read_only = read_only;
+            self.buffer.unmark_text();
+            cx.notify();
+        }
     }
 
     /// Whether Tab stops at the field (it does by default; a disabled field is not one either way). A field that is not
@@ -724,6 +742,16 @@ impl TextInput {
             return;
         }
 
+        let edits = match key {
+            "enter" => multiline && (shift || !self.submit_on_enter) && !secondary,
+            "backspace" | "delete" => true,
+            "x" | "v" => secondary,
+            _ => false,
+        };
+        if self.read_only && edits {
+            return;
+        }
+
         let text_before = self.buffer.text().to_owned();
         let cursor_before = self.buffer.cursor();
         let selection_before = self.buffer.selected_range();
@@ -940,7 +968,8 @@ impl TextInput {
 
     fn mouse_down_out(&mut self, _: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         // Runs in the capture phase, before what was pressed takes the focus for itself.
-        if !self.keep_focus && self.focus.is_focused(window) {
+        // A press whose default is prevented by then leaves the focus where it is, as in a browser.
+        if !self.keep_focus && !window.default_prevented() && self.focus.is_focused(window) {
             window.blur(cx);
         }
     }
@@ -1017,7 +1046,7 @@ impl gpui::EntityInputHandler for TextInput {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.disabled {
+        if self.disabled || self.read_only {
             return;
         }
         self.apply_edit(cx, |buffer| buffer.replace_text_in_range(range_utf16, text));
@@ -1031,7 +1060,7 @@ impl gpui::EntityInputHandler for TextInput {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.disabled {
+        if self.disabled || self.read_only {
             return;
         }
         self.apply_edit(cx, |buffer| {

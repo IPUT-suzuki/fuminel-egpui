@@ -111,6 +111,7 @@ mod payment_status;
 mod peek_card;
 mod photo_box;
 mod pill_navigation;
+mod popup_menu;
 mod press_button;
 mod pricing;
 mod product_tour;
@@ -675,6 +676,11 @@ pub const PAGES: &[Page] = &[
         name: "Pill Navigation",
         slug: "pill-navigation",
         build: pill_navigation::build,
+    },
+    Page {
+        name: "Popup Menu",
+        slug: "popup-menu",
+        build: popup_menu::build,
     },
     Page {
         name: "PressButton",

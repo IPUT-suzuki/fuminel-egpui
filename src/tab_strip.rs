@@ -6,6 +6,8 @@
 //! under it is `theme.bg`. The caller owns the order of the tabs. To let them be dragged, it starts at
 //! [`TabStrip::on_press`], asks the [`TabStripHandle`] where the pointer is, and shows the place with
 //! [`TabStrip::drop_marker`].
+//!
+//! [`TabStrip::on_menu`] and [`TabStrip::on_add`] tell where to open a [`crate::PopupMenu`].
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -26,6 +28,7 @@ const FLARE: Pixels = px(10.);
 
 type IndexHandler = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 type PressHandler = Rc<dyn Fn(&usize, &MouseDownEvent, &mut Window, &mut App)>;
+type AddHandler = Rc<dyn Fn(&Point<Pixels>, &mut Window, &mut App)>;
 
 /// A tab of a [`TabStrip`].
 pub struct TabStripItem {
@@ -56,6 +59,8 @@ impl TabStripItem {
 pub struct TabStripHandle {
     scroll: ScrollHandle,
     reveal: Rc<Cell<Option<usize>>>,
+    /// The bottom left corner of the button that adds a tab.
+    add: Rc<Cell<Point<Pixels>>>,
 }
 
 impl TabStripHandle {
@@ -125,6 +130,8 @@ pub struct TabStrip {
     on_select: Option<IndexHandler>,
     on_close: Option<IndexHandler>,
     on_press: Option<PressHandler>,
+    on_menu: Option<PressHandler>,
+    add: Option<(SharedString, AddHandler)>,
 }
 
 impl TabStrip {
@@ -142,6 +149,8 @@ impl TabStrip {
             on_select: None,
             on_close: None,
             on_press: None,
+            on_menu: None,
+            add: None,
         }
     }
 
@@ -200,6 +209,23 @@ impl TabStrip {
         self
     }
 
+    /// Called when the right button of the mouse goes down on a tab, to open a menu.
+    pub fn on_menu(mut self, handler: impl Fn(&usize, &MouseDownEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_menu = Some(Rc::new(handler));
+        self
+    }
+
+    /// Puts a button that adds a tab after the last one, with this tooltip. The handler is given the button's bottom
+    /// left corner in the window, where a menu can open.
+    pub fn on_add(
+        mut self,
+        label: impl Into<SharedString>,
+        handler: impl Fn(&Point<Pixels>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.add = Some((label.into(), Rc::new(handler)));
+        self
+    }
+
     fn marker(&self, index: usize, theme: &Theme) -> Option<Div> {
         (self.drop_marker == Some(index)).then(|| {
             div()
@@ -255,6 +281,17 @@ impl TabStrip {
             .when_some(self.on_press.clone(), |tab, on_press| {
                 tab.on_mouse_down(MouseButton::Left, move |event, window, cx| {
                     on_press(&index, event, window, cx)
+                })
+            })
+            .when_some(self.on_menu.clone(), |tab, on_menu| {
+                tab.capture_any_mouse_down(|event, window, _| {
+                    // The focus stays where it is, for the menu to give it back there.
+                    if event.button == MouseButton::Right {
+                        window.prevent_default();
+                    }
+                })
+                .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                    on_menu(&index, event, window, cx)
                 })
             })
             .when_some(self.on_select.clone(), |tab, on_select| {
@@ -330,6 +367,24 @@ impl RenderOnce for TabStrip {
             .map(|(index, item)| self.tab(index, item, window, cx))
             .collect();
         let handle = self.handle.clone();
+        let add = self.add.take().map(|(label, on_add)| {
+            let (drawn, corner) = (self.handle.add.clone(), self.handle.add.clone());
+            div()
+                .relative()
+                .flex_none()
+                .h_full()
+                .flex()
+                .items_center()
+                .child(
+                    IconButton::new(child_id(&self.id, "add"), Icon::new(IconName::Plus), label)
+                        .on_click(move |_, window, cx| on_add(&corner.get(), window, cx)),
+                )
+                .child(
+                    canvas(move |bounds, _, _| drawn.set(bounds.bottom_left()), |_, _, _, _| ())
+                        .absolute()
+                        .size_full(),
+                )
+        });
         div()
             .relative()
             .size_full()
@@ -355,7 +410,9 @@ impl RenderOnce for TabStrip {
                     .track_scroll(&self.handle.scroll)
                     .children(tabs),
             )
-            .child(div().relative().flex_1().h_full().ml(-FLARE).min_w(FLARE).children(end))
+            .child(div().relative().flex_none().h_full().ml(-FLARE).w(FLARE).children(end))
+            .children(add)
+            .child(div().flex_1())
             .child(
                 div()
                     .flex_none()

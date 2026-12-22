@@ -1,4 +1,4 @@
-use egpui::{ActiveTheme, Icon, IconButton, IconName, TabStrip, TabStripHandle, TabStripItem};
+use egpui::{ActiveTheme, Icon, IconName, TabStrip, TabStripHandle, TabStripItem};
 use gpui::{AnyView, App, AppContext as _, Context, Window, div, prelude::*, px};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -39,14 +39,15 @@ impl Render for TabStripPage {
                 }
                 cx.notify();
             }))
-            .trailing(
-                IconButton::new("add", Icon::new(IconName::Plus), "New tab").on_click(cx.listener(|page, _, _, cx| {
+            .on_add(
+                "New tab",
+                cx.listener(|page, _, _, cx| {
                     page.tabs.push(page.next);
                     page.next += 1;
                     page.shown = page.tabs.len() - 1;
                     page.handle.reveal(page.shown);
                     cx.notify();
-                })),
+                }),
             );
         div()
             .w_full()

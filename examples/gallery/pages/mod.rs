@@ -148,6 +148,7 @@ mod stacked_cards;
 mod stat_card;
 mod status_dot;
 mod stepper;
+mod sticky_note;
 mod sticky_pages;
 mod story_card;
 mod stretch_switch;
@@ -858,6 +859,11 @@ pub const PAGES: &[Page] = &[
         name: "Stepper",
         slug: "stepper",
         build: stepper::build,
+    },
+    Page {
+        name: "Sticky Note",
+        slug: "sticky-note",
+        build: sticky_note::build,
     },
     Page {
         name: "Sticky Pages",

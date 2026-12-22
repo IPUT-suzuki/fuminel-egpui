@@ -222,6 +222,7 @@ pub mod stacked_cards;
 pub mod stat_card;
 pub mod status_dot;
 pub mod stepper;
+pub mod sticky_note;
 pub mod sticky_pages;
 pub mod story_card;
 pub mod stretch_switch;
@@ -435,6 +436,10 @@ pub use stacked_cards::{StackedCard, StackedCards};
 pub use stat_card::{GoodWhen, StatCard, StatCardColors, StatCardMetrics, StatCardMotion, StatGrid};
 pub use status_dot::StatusDot;
 pub use stepper::{Step, StepPanels, StepState, Stepper, StepperColors, StepperMetrics, StepperOrientation};
+pub use sticky_note::{
+    StickyNote, StickyNotePile, StickyNotePileEdge, StickyNotePileReach, StickyNoteSide, StickyNoteSwatch,
+    StickyNoteTab, StickyNoteTone,
+};
 pub use sticky_pages::{StickyPage, StickyPageItem, StickyPages};
 pub use story_card::{StoryCard, StoryCards};
 pub use stretch_switch::{StretchSwitch, StretchSwitchColors, StretchSwitchMetrics, StretchSwitchMotion};

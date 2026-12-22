@@ -70,6 +70,7 @@ mod gooey_menu;
 mod gravity_particle_burst;
 mod hamburger_menu;
 mod icon_button;
+mod inline_field;
 mod interactive_area_chart;
 mod interactive_timeline;
 mod intro_loader;
@@ -463,6 +464,11 @@ pub const PAGES: &[Page] = &[
         name: "Icon Button",
         slug: "icon-button",
         build: icon_button::build,
+    },
+    Page {
+        name: "Inline Field",
+        slug: "inline-field",
+        build: inline_field::build,
     },
     Page {
         name: "Interactive Area Chart",

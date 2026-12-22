@@ -1,6 +1,6 @@
 # EGPUI
 
-[EasyUI](https://easyui.site) の部品 142 個を、[GPUI](https://www.gpui.rs/) で作り直した Rust の crate です。色・角丸・variant・size・アニメーションは EasyUI と同じです。
+[EasyUI](https://easyui.site) の部品 143 個を、[GPUI](https://www.gpui.rs/) で作り直した Rust の crate です。色・角丸・variant・size・アニメーションは EasyUI と同じです。
 
 この公開リポジトリは [4rtofl/EGPUI](https://github.com/4rtofl/EGPUI) から派生した独立版です。ライセンスは引き続き MPL-2.0 です。
 
@@ -93,7 +93,7 @@ fn main() {
 部品ごとに、同じ名前のモジュールがあります。主な型は crate の直下にもあります（`egpui::SmoothAccordion`）。gallery のページの名前は、easyui.site の URL の最後の部分と同じです。
 
 <details>
-<summary>部品の一覧（142 個）</summary>
+<summary>部品の一覧（143 個）</summary>
 
 <!-- components:start -->
 | EasyUI の部品 | モジュール |
@@ -239,6 +239,7 @@ fn main() {
 | [VelocityToast](https://easyui.site/components/velocity-toast) | `egpui::velocity_toast` |
 | [Wallet Balance](https://easyui.site/components/wallet-balance) | `egpui::wallet_balance` |
 | [Wallet Card](https://easyui.site/components/wallet-card) | `egpui::wallet_card` |
+| [Wave Slider](https://easyui.site/components/wave-slider) | `egpui::wave_slider` |
 | [Wave Transition](https://easyui.site/components/wave-transition) | `egpui::wave_transition` |
 <!-- components:end -->
 

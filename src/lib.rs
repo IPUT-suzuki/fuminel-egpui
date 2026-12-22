@@ -175,6 +175,7 @@ pub mod nimbu_mirchi;
 pub mod not_found;
 pub mod notification_bell;
 pub mod notification_stack;
+pub mod number_field;
 pub mod orbital_loading_ring;
 pub mod origin_dropdown;
 pub mod otp_input;
@@ -205,6 +206,7 @@ pub mod scroll_progress_nav;
 pub mod scrollvelocitytext;
 pub mod search_field;
 pub mod selection_basket;
+pub mod setting_group;
 pub mod setting_row;
 pub mod settle_modal;
 pub mod sheet;
@@ -244,6 +246,7 @@ pub mod unfold_accordion;
 pub mod velocity_toast;
 pub mod wallet_balance;
 pub mod wallet_card;
+pub mod wave_slider;
 pub mod wave_transition;
 
 pub use assets::{Assets, init};
@@ -363,6 +366,7 @@ pub use notification_stack::{
     NotificationFocus, NotificationStack, NotificationStackColors, NotificationStackLabels, NotificationStackMetrics,
     NotificationStackSelectors, StackLayout,
 };
+pub use number_field::NumberField;
 pub use orbital_loading_ring::{OrbitalLoadingRing, OrbitalVariant};
 pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
 pub use otp_input::{OTPInput, OTPInputColors, OTPInputMetrics, OTPInputSelectors};
@@ -407,6 +411,7 @@ pub use scroll_progress_nav::{NavSectionItem, ScrollProgressNav, ScrollProgressN
 pub use scrollvelocitytext::ScrollVelocityText;
 pub use search_field::SearchField;
 pub use selection_basket::{SelectionAction, SelectionActionVariant, SelectionBasket, SelectionBasketMode};
+pub use setting_group::SettingGroup;
 pub use setting_row::SettingRow;
 pub use settle_modal::{SettleModal, SettleModalSize};
 pub use sheet::{Sheet, SheetColors, SheetMotion, SheetSide};
@@ -469,4 +474,5 @@ pub use unfold_accordion::{
 pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};
 pub use wallet_balance::{WalletAccount, WalletBalance};
 pub use wallet_card::WalletCard;
+pub use wave_slider::{WakeSlider, WaveSlider};
 pub use wave_transition::{WavePalette, WaveSource, WaveTransition, WaveType};

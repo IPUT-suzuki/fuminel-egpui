@@ -146,6 +146,7 @@ mod spring_select;
 mod stack_unfold_panel;
 mod stacked_cards;
 mod stat_card;
+mod status_dot;
 mod stepper;
 mod sticky_pages;
 mod story_card;
@@ -847,6 +848,11 @@ pub const PAGES: &[Page] = &[
         name: "Stat Card",
         slug: "stat-card",
         build: stat_card::build,
+    },
+    Page {
+        name: "Status Dot",
+        slug: "status-dot",
+        build: status_dot::build,
     },
     Page {
         name: "Stepper",

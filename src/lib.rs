@@ -122,6 +122,7 @@ pub mod directional_tooltip;
 pub mod donut_chart;
 pub mod dot_field;
 pub mod dot_shader;
+pub mod drag_preview;
 pub mod drag_to_confirm;
 pub mod draw_checkbox;
 pub mod dynamic_island;
@@ -293,6 +294,7 @@ pub use directional_tooltip::{DirectionalTooltip, TooltipAlign, TooltipSide};
 pub use donut_chart::{DonutChart, DonutChartVariant, DonutDatum};
 pub use dot_field::DotField;
 pub use dot_shader::DotShader;
+pub use drag_preview::{DragChip, DropHighlight};
 pub use drag_to_confirm::{DragConfirmActionType, DragConfirmSize, DragConfirmVariant, DragToConfirm};
 pub use draw_checkbox::DrawCheckbox;
 pub use dynamic_island::{

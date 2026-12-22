@@ -49,6 +49,7 @@ mod directional_tooltip;
 mod donut_chart;
 mod dot_field;
 mod dot_shader;
+mod drag_preview;
 mod drag_to_confirm;
 mod draw_checkbox;
 mod dynamic_island;
@@ -362,6 +363,11 @@ pub const PAGES: &[Page] = &[
         name: "Dot Shader",
         slug: "dot-shader",
         build: dot_shader::build,
+    },
+    Page {
+        name: "Drag Preview",
+        slug: "drag-preview",
+        build: drag_preview::build,
     },
     Page {
         name: "Drag to Confirm",

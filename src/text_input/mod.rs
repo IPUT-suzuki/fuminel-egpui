@@ -68,7 +68,9 @@
 //! It moves and edits as a browser's field does: ←→ (⌥ by words, ⌘ to the line's ends on macOS; Ctrl by words
 //! elsewhere), Home and End, Shift to select, ⌘A, ⌘C, ⌘X and ⌘V (Ctrl elsewhere), Backspace and Delete (⌥ by words,
 //! ⌘ to the line's start), a double click selects a word and a triple click the paragraph, which in a single-line
-//! field is the whole text. A password field copies and cuts nothing. There is no undo.
+//! field is the whole text. ⌘Z undoes and ⇧⌘Z redoes (Ctrl elsewhere, where Ctrl+Y redoes too): typing goes back by
+//! phrases, and what the IME commits by the commit ([`TextHistory`]). Setting the text from the program forgets what
+//! could be undone. A password field copies and cuts nothing, and keeps nothing to undo.
 //!
 //! The keys a field has no use for go to its owner as [`TextInputEvent`]s, and on to the parents' key handlers and
 //! key bindings: Enter, Escape, ↑ and ↓ (in a multiline field, only from its first and its last row), Tab, and
@@ -90,7 +92,9 @@
 
 mod buffer;
 mod element;
+mod history;
 
+use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
@@ -103,6 +107,7 @@ use crate::focus;
 use crate::theme::ActiveTheme;
 use buffer::TextBuffer;
 use element::{Layout, PaintMetrics, TextElement};
+pub use history::TextHistory;
 
 /// What a [`TextInput`] tells its owner. Subscribe to it with `cx.subscribe(&input, …)` or
 /// `cx.subscribe_in(&input, window, …)`.
@@ -147,6 +152,7 @@ const BLINK: Duration = Duration::from_millis(500);
 pub struct TextInput {
     focus: FocusHandle,
     buffer: TextBuffer,
+    history: TextHistory,
     placeholder: SharedString,
     password: bool,
     revealed: bool,
@@ -217,6 +223,7 @@ impl TextInput {
                 this.blink = None;
                 this.selecting = false;
                 this.buffer.unmark_text();
+                this.record();
                 cx.emit(TextInputEvent::Blur);
                 cx.notify();
             }),
@@ -231,6 +238,7 @@ impl TextInput {
         Self {
             focus,
             buffer: TextBuffer::new(false),
+            history: TextHistory::default(),
             placeholder: SharedString::default(),
             password: false,
             revealed: false,
@@ -273,12 +281,14 @@ impl TextInput {
     /// A `<textarea>`: keeps line breaks (Enter puts one in), wraps to its width and grows with its text.
     pub fn multiline(mut self, multiline: bool) -> Self {
         self.buffer.set_multiline(multiline);
+        self.forget();
         self
     }
 
     /// The text it starts with (React's `defaultValue`).
     pub fn default_value(mut self, value: impl AsRef<str>) -> Self {
         self.buffer.set_text(value.as_ref());
+        self.forget();
         self
     }
 
@@ -291,6 +301,7 @@ impl TextInput {
     /// `type="password"`: each character shows as a dot, and copying and cutting do nothing.
     pub fn password(mut self, password: bool) -> Self {
         self.password = password;
+        self.forget();
         self
     }
 
@@ -422,7 +433,89 @@ impl TextInput {
     /// sends no `input` event.
     pub fn set_value(&mut self, value: impl AsRef<str>, cx: &mut Context<Self>) {
         self.buffer.set_text(value.as_ref());
+        self.forget();
         self.invalidate(cx);
+    }
+
+    /// Replaces a part of the text (UTF-8 bytes, on character boundaries) with an edit that is not the user's own, such
+    /// as one that came from another device. The cursor stays with the text around it, and Undo leaves the edit alone.
+    /// Sends no [`TextInputEvent::Change`]. A composition going on is committed first: to leave it alone, wait until
+    /// [`TextInput::is_composing`] is false.
+    pub fn replace_range(&mut self, range: Range<usize>, new: &str, cx: &mut Context<Self>) {
+        self.buffer.unmark_text();
+        self.record();
+        self.buffer.replace_around_cursor(range.clone(), new);
+        if self.password {
+            self.forget();
+        } else {
+            self.history.record_foreign(range, new);
+        }
+        // The view does not follow the cursor: the user did not move it.
+        let follow = self.follow_cursor;
+        self.invalidate(cx);
+        self.follow_cursor = follow;
+    }
+
+    /// The text's history, to hand it to another field that goes on with the same text.
+    pub fn history(&self) -> &TextHistory {
+        &self.history
+    }
+
+    /// Goes on with the history of a field that had the same text. Another text's is dropped.
+    pub fn set_history(&mut self, history: TextHistory) {
+        if history.text() == self.buffer.text() {
+            self.history = history;
+        }
+    }
+
+    /// Takes the user's last edit back, as ⌘Z does, and sends [`TextInputEvent::Change`]. Does nothing while the IME
+    /// composes or in a field that cannot be edited.
+    pub fn undo(&mut self, cx: &mut Context<Self>) {
+        self.travel(TextHistory::undo, cx);
+    }
+
+    /// Makes the edit last taken back again, as ⇧⌘Z does.
+    pub fn redo(&mut self, cx: &mut Context<Self>) {
+        self.travel(TextHistory::redo, cx);
+    }
+
+    fn travel(&mut self, step: fn(&mut TextHistory) -> Option<Range<usize>>, cx: &mut Context<Self>) {
+        if self.disabled || self.read_only || self.buffer.is_composing() {
+            return;
+        }
+        if let Some(selection) = step(&mut self.history) {
+            self.buffer.set_text(self.history.text());
+            self.buffer.move_to(selection.start, false);
+            self.buffer.move_to(selection.end, true);
+            cx.emit(TextInputEvent::Change);
+            self.invalidate(cx);
+        }
+    }
+
+    /// Takes in what the user has made of the text, once nothing is being composed.
+    fn record(&mut self) {
+        if !self.password && !self.buffer.is_composing() {
+            self.history.record(self.buffer.text());
+        }
+    }
+
+    fn forget(&mut self) {
+        self.history = if self.password {
+            TextHistory::default()
+        } else {
+            TextHistory::new(self.buffer.text())
+        };
+    }
+
+    /// Where the cursor is, in UTF-8 bytes.
+    pub fn cursor(&self) -> usize {
+        self.buffer.cursor()
+    }
+
+    /// Puts the cursor at an offset in UTF-8 bytes, or at the character boundary before it.
+    pub fn move_to(&mut self, offset: usize, cx: &mut Context<Self>) {
+        let offset = self.buffer.text().floor_char_boundary(offset);
+        self.move_cursor_to(offset, cx);
     }
 
     /// Empties the field, sending no [`TextInputEvent::Change`].
@@ -485,6 +578,7 @@ impl TextInput {
         if self.read_only != read_only {
             self.read_only = read_only;
             self.buffer.unmark_text();
+            self.record();
             cx.notify();
         }
     }
@@ -515,6 +609,7 @@ impl TextInput {
     /// Makes this a password field or not.
     pub fn set_password(&mut self, password: bool, cx: &mut Context<Self>) {
         self.password = password;
+        self.forget();
         self.invalidate(cx);
     }
 
@@ -591,6 +686,7 @@ impl TextInput {
     /// [`TextInputEvent::Change`].
     pub fn insert(&mut self, text: impl AsRef<str>, cx: &mut Context<Self>) {
         self.buffer.insert(text.as_ref());
+        self.record();
         self.invalidate(cx);
     }
 
@@ -767,6 +863,19 @@ impl TextInput {
             return;
         }
 
+        if secondary && !modifiers.alt && (key == "z" || key == "y" && !mac && !shift) {
+            if self.buffer.is_composing() {
+                return;
+            }
+            if shift || key == "y" {
+                self.redo(cx);
+            } else {
+                self.undo(cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
+
         let text_before = self.buffer.text().to_owned();
         let cursor_before = self.buffer.cursor();
         let selection_before = self.buffer.selected_range();
@@ -912,7 +1021,10 @@ impl TextInput {
         }
         if edited {
             self.layout = None;
+            self.record();
             cx.emit(TextInputEvent::Change);
+        } else if self.buffer.cursor() != cursor_before {
+            self.history.end_step();
         }
         cx.stop_propagation();
         self.changed(cx);
@@ -950,6 +1062,7 @@ impl TextInput {
             return;
         }
         window.focus(&self.focus, cx);
+        self.history.end_step();
         self.ensure_layout(window);
         match event.click_count {
             2 => {
@@ -1012,6 +1125,7 @@ impl TextInput {
     fn apply_edit(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut TextBuffer)) {
         let before = self.buffer.text().to_owned();
         edit(&mut self.buffer);
+        self.record();
         self.visual_line = None;
         if self.buffer.text() != before {
             self.layout = None;

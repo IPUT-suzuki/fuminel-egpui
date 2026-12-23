@@ -55,6 +55,8 @@ pub struct IconButton {
     label: SharedString,
     size: IconButtonSize,
     selected: bool,
+    disabled: bool,
+    keep_focus: bool,
     color: Option<Hsla>,
     tooltip_side: TooltipSide,
     on_click: Option<ClickHandler>,
@@ -69,6 +71,8 @@ impl IconButton {
             label: label.into(),
             size: IconButtonSize::default(),
             selected: false,
+            disabled: false,
+            keep_focus: false,
             color: None,
             tooltip_side: TooltipSide::Bottom,
             on_click: None,
@@ -84,6 +88,19 @@ impl IconButton {
     /// Whether what the button opens is open: it keeps the ground of a hover.
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// Whether the button does nothing for now: it draws at 35% and takes no press.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Leaves the focus where it is when the mouse or a finger presses the button, as a button that acts on the field
+    /// being written in should: on a phone, the keyboard then stays open.
+    pub fn keep_focus(mut self, keep_focus: bool) -> Self {
+        self.keep_focus = keep_focus;
         self
     }
 
@@ -109,7 +126,7 @@ impl IconButton {
 impl RenderOnce for IconButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let focus = keyed_focus(window, cx, child_id(&self.id, "focus"), true);
+        let focus = keyed_focus(window, cx, child_id(&self.id, "focus"), !self.disabled);
         let focused = is_focus_visible(&focus, window, cx);
         let (area, face, icon) = self.size.metrics();
         let ground = self.color.map_or(theme.surface_hover, |color| color.opacity(0.1));
@@ -134,8 +151,14 @@ impl RenderOnce for IconButton {
             .flex()
             .items_center()
             .justify_center()
-            .cursor_pointer()
-            .when_some(self.on_click, |button, on_click| {
+            .map(|button| match self.disabled {
+                true => button.opacity(0.35),
+                false => button.cursor_pointer(),
+            })
+            .when(self.keep_focus, |button| {
+                button.capture_any_mouse_down(|_, window, _| window.prevent_default())
+            })
+            .when_some(self.on_click.filter(|_| !self.disabled), |button, on_click| {
                 button.on_click(move |event, window, cx| {
                     if accepts_click(&focus, event, cx) {
                         on_click(event, window, cx);
@@ -151,7 +174,9 @@ impl RenderOnce for IconButton {
                     .justify_center()
                     .rounded(RADIUS)
                     .when(self.selected, |button| button.bg(ground))
-                    .group_hover(group, |button| button.bg(ground))
+                    .when(!self.disabled, |button| {
+                        button.group_hover(group, |button| button.bg(ground))
+                    })
                     .child(self.icon.size(icon).color(color))
                     .when(focused, |button| {
                         button.child(focus_visible(RADIUS, theme.indicator_active))

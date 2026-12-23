@@ -54,6 +54,7 @@ pub struct Select {
     error: bool,
     disabled: bool,
     on_change: Option<ChangeHandler>,
+    pick_again: bool,
 }
 
 struct State {
@@ -77,6 +78,7 @@ impl Select {
             error: false,
             disabled: false,
             on_change: None,
+            pick_again: false,
         }
     }
 
@@ -107,6 +109,12 @@ impl Select {
     /// Dims the field (to 30%) and stops it from opening.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Runs [`Select::on_change`] for the option already picked too, such as to try again what failed (default: false).
+    pub fn pick_again(mut self, pick_again: bool) -> Self {
+        self.pick_again = pick_again;
         self
     }
 
@@ -167,6 +175,7 @@ impl RenderOnce for Select {
             let state = state.clone();
             let options = options.clone();
             let on_change = self.on_change.clone();
+            let pick_again = self.pick_again;
             Rc::new(move |index: usize, window: &mut Window, cx: &mut App| {
                 state.update(cx, |state, cx| {
                     state.open = false;
@@ -175,7 +184,7 @@ impl RenderOnce for Select {
                 let Some(option) = options.get(index).filter(|option| !option.disabled) else {
                     return;
                 };
-                if Some(index) == selected {
+                if Some(index) == selected && !pick_again {
                     return;
                 }
                 if !controlled {

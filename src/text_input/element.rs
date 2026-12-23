@@ -3,7 +3,7 @@
 //!
 //! Adapted from Gasho.GPUI's `ui/input.rs` (4rtofl, MPL-2.0).
 
-use std::ops::Range;
+use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use gpui::{
     App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, ElementId, ElementInputHandler, Entity, Font,
@@ -198,6 +198,20 @@ pub(crate) struct Prepaint {
     scroll_x: Pixels,
 }
 
+/// The lines a multiline field was measured by, and the width they are wrapped to. They are painted if the field gets
+/// that width, so a long text is not shaped twice a frame.
+#[derive(Clone, Default)]
+pub(crate) struct Measured(Rc<RefCell<Option<Wrapped>>>);
+
+type Wrapped = (Pixels, Vec<WrappedLine>);
+
+impl Measured {
+    fn take(&self, width: Pixels) -> Option<Vec<WrappedLine>> {
+        let (measured, lines) = self.0.take()?;
+        (measured == width).then_some(lines)
+    }
+}
+
 /// The colors a field paints with.
 struct Colors {
     text: Hsla,
@@ -268,7 +282,7 @@ impl TextInput {
 }
 
 impl Element for TextElement {
-    type RequestLayoutState = ();
+    type RequestLayoutState = Measured;
     type PrepaintState = Prepaint;
 
     fn id(&self) -> Option<ElementId> {
@@ -292,11 +306,14 @@ impl Element for TextElement {
         style.size.width = relative(1.).into();
         if !input.buffer.is_multiline() {
             style.size.height = line_height.into();
-            return (window.request_layout(style, [], cx), ());
+            return (window.request_layout(style, [], cx), Measured::default());
         }
         let colors = input.colors(window, cx);
-        let (text, runs, _) = input.runs(window.text_style().font(), &colors, false);
+        let focused = input.focus.is_focused(window);
+        let (text, runs, _) = input.runs(window.text_style().font(), &colors, focused);
         let font_size = window.text_style().font_size.to_pixels(window.rem_size());
+        let measured = Measured::default();
+        let kept = measured.clone();
         let layout = window.request_measured_layout(style, move |known, available, window, _| {
             let width = known.width.or(match available.width {
                 AvailableSpace::Definite(width) => Some(width),
@@ -307,9 +324,12 @@ impl Element for TextElement {
                 .shape_text(text.clone(), font_size, &runs, width, None)
                 .unwrap_or_default();
             let rows: usize = lines.iter().map(|line| line.wrap_boundaries().len() + 1).sum();
+            if let Some(width) = width {
+                kept.0.replace(Some((width, lines.into_vec())));
+            }
             size(width.unwrap_or_default(), line_height * rows.max(1) as f32)
         });
-        (layout, ())
+        (layout, measured)
     }
 
     fn prepaint(
@@ -317,7 +337,7 @@ impl Element for TextElement {
         _: Option<&GlobalElementId>,
         _: Option<&gpui::InspectorElementId>,
         bounds: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
+        measured: &mut Self::RequestLayoutState,
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
@@ -330,11 +350,13 @@ impl Element for TextElement {
         let (text, runs, placeholder) = input.runs(style.font(), &colors, focused);
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line_height = window.line_height();
-        let lines = window
-            .text_system()
-            .shape_text(text, font_size, &runs, multiline.then_some(bounds.size.width), None)
-            .map(|lines| lines.into_vec())
-            .unwrap_or_default();
+        let lines = measured.take(bounds.size.width).unwrap_or_else(|| {
+            window
+                .text_system()
+                .shape_text(text, font_size, &runs, multiline.then_some(bounds.size.width), None)
+                .map(|lines| lines.into_vec())
+                .unwrap_or_default()
+        });
         let mut layout = Layout {
             lines,
             origin: bounds.origin,
@@ -432,13 +454,19 @@ impl Element for TextElement {
         let origin = prepaint.layout_origin;
         let mask = (!multiline).then_some(ContentMask { bounds });
         window.with_content_mask(mask, |window| {
+            // A long text is mostly scrolled out of view. A glyph may stick out of its line, so one more is painted.
+            let mask = window.content_mask().bounds;
+            let seen = mask.top() - line_height..mask.bottom() + line_height;
             let mut y = origin.y;
             for line in &prepaint.lines {
                 let at = point(origin.x, y);
+                y += line_height * (line.wrap_boundaries().len() + 1) as f32;
+                if y < seen.start || at.y > seen.end {
+                    continue;
+                }
                 line.paint_background(at, line_height, TextAlign::Left, None, window, cx)
                     .ok();
                 line.paint(at, line_height, TextAlign::Left, None, window, cx).ok();
-                y += line_height * (line.wrap_boundaries().len() + 1) as f32;
             }
             if let Some(cursor) = prepaint.cursor.take() {
                 window.paint_quad(cursor);

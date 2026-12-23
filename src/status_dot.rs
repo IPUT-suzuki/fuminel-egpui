@@ -10,6 +10,8 @@ use crate::motion::{Easing, Tween, keyframes, mix};
 
 /// How long a beat takes, in seconds.
 const BEAT: f32 = 1.6;
+/// How many times a second a beating dot is painted. It only fades, and each time paints the view it is in again.
+const FPS: f32 = 15.;
 
 /// A small dot that tells a state by its color.
 #[derive(IntoElement)]
@@ -45,7 +47,7 @@ impl RenderOnce for StatusDot {
             Some(other) => dot
                 .with_animation(
                     self.id,
-                    Tween::new(BEAT, Easing::Linear).animation().repeat(),
+                    Tween::new(BEAT, Easing::Linear).animation().repeat().with_max_fps(FPS),
                     move |dot, t| {
                         let t = keyframes(&[0., 1., 0.], t, Easing::CubicBezier(0.4, 0., 0.6, 1.));
                         dot.bg(mix(color, other, t))

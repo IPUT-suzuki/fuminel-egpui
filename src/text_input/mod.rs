@@ -834,7 +834,7 @@ impl TextInput {
             ..modifiers
         })
         .modified();
-        let mac = cfg!(target_os = "macos");
+        let mac = cx.platform_info().is_mac();
         let by_word = if mac {
             modifiers.alt && !modifiers.control && !modifiers.platform
         } else {

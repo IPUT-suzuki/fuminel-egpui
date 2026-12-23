@@ -3,12 +3,16 @@
 //!
 //! The children (an icon, a name) make the part that takes the press; [`Styled`] sets that part's indent, gap and text.
 //! What [`ListRow::trailing`] adds stands beside it, so a press on a button does not press the row.
+//!
+//! A row takes the width of its list. One scrolled out of view keeps its height, its focus and its click, and lays out
+//! nothing else, so a list may be long.
 
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, IntoElement, MouseButton, MouseDownEvent, ParentElement, Refineable,
-    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
+    AnyElement, App, Bounds, ClickEvent, Div, Element, ElementId, FocusHandle, GlobalElementId, InspectorElementId,
+    IntoElement, LayoutId, MouseButton, MouseDownEvent, ParentElement, Pixels, Refineable, SharedString, Stateful,
+    Style, StyleRefinement, Styled, Window, div, prelude::*, px,
 };
 
 use crate::focus::{accepts_click, focus_ring, is_focus_visible, keyed_focus};
@@ -18,8 +22,11 @@ use crate::theme::ActiveTheme;
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type PressHandler = Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 
+const HEIGHT: Pixels = px(32.);
+/// How far the focus ring reaches out of the row, with room to spare.
+const OUTSET: Pixels = px(8.);
+
 /// A row of a list in a side panel.
-#[derive(IntoElement)]
 pub struct ListRow {
     id: ElementId,
     selected: bool,
@@ -105,20 +112,115 @@ impl Styled for ListRow {
     }
 }
 
-impl RenderOnce for ListRow {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+impl IntoElement for ListRow {
+    type Element = RowElement;
+
+    fn into_element(self) -> RowElement {
+        RowElement(Some(self))
+    }
+}
+
+/// Builds the row once its place is known: whole when it is in view, bare when it is not.
+#[doc(hidden)]
+pub struct RowElement(Option<ListRow>);
+
+impl Element for RowElement {
+    type RequestLayoutState = ();
+    type PrepaintState = Option<AnyElement>;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let mut style = Style::default();
+        style.size.height = HEIGHT.into();
+        style.flex_shrink = 0.;
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        let row = self.0.take()?;
+        let mut row = if window.content_mask().bounds.intersects(&bounds.dilate(OUTSET)) {
+            row.whole(window, cx).into_any_element()
+        } else {
+            row.bare(window, cx).into_any_element()
+        };
+        row.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+        Some(row)
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        row: &mut Option<AnyElement>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(row) = row {
+            row.paint(window, cx);
+        }
+    }
+}
+
+/// The part that takes the press.
+fn body(id: ElementId, focus: FocusHandle, on_click: Option<ClickHandler>) -> Stateful<Div> {
+    div().id(id).h_full().when_some(on_click, |body, on_click| {
+        body.track_focus(&focus).on_click(move |event, window, cx| {
+            if accepts_click(&focus, event, cx) {
+                on_click(event, window, cx);
+            }
+        })
+    })
+}
+
+impl ListRow {
+    fn focus(&self, window: &mut Window, cx: &mut App) -> FocusHandle {
+        keyed_focus(window, cx, child_id(&self.id, "focus"), true)
+    }
+
+    /// What is left of the row out of view, for Tab to go through the list as if all of it were drawn.
+    fn bare(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focus = self.focus(window, cx);
+        div()
+            .id(child_id(&self.id, "row"))
+            .size_full()
+            .child(body(self.id, focus, self.on_click))
+    }
+
+    fn whole(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let focus = keyed_focus(window, cx, child_id(&self.id, "focus"), true);
+        let focus = self.focus(window, cx);
         let focused = is_focus_visible(&focus, window, cx);
         let radius = px(8.);
         let row = child_id(&self.id, "row");
         let group = hover_group(&self.id);
-        let mut body = div()
-            .id(self.id)
+        let clickable = self.on_click.is_some();
+        let mut body = body(self.id, focus, self.on_click)
             .relative()
             .flex_1()
             .min_w_0()
-            .h_full()
             .pl(px(8.))
             .flex()
             .items_center()
@@ -131,15 +233,7 @@ impl RenderOnce for ListRow {
             .when_some(self.on_press, |body, on_press| {
                 body.on_mouse_down(MouseButton::Left, move |event, window, cx| on_press(event, window, cx))
             })
-            .when_some(self.on_click, |body, on_click| {
-                body.track_focus(&focus)
-                    .cursor_pointer()
-                    .on_click(move |event, window, cx| {
-                        if accepts_click(&focus, event, cx) {
-                            on_click(event, window, cx);
-                        }
-                    })
-            })
+            .when(clickable, |body| body.cursor_pointer())
             .children(self.children);
         body.style().refine(&self.style);
         div()
@@ -147,8 +241,7 @@ impl RenderOnce for ListRow {
             .id(row)
             .group(group)
             .relative()
-            .flex_none()
-            .h(px(32.))
+            .size_full()
             .flex()
             .items_center()
             .rounded(radius)

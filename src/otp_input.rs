@@ -123,6 +123,8 @@ pub struct OTPInputMetrics {
     /// Whether the character is put at a whole pixel, as the layout puts the box of a character of its own (a
     /// browser puts it where the centering says, between pixels). Read when the boxes are first drawn.
     pub snap_text: bool,
+    /// The opacity of the boxes when they are disabled.
+    pub disabled_opacity: f32,
 }
 
 impl OTPInputMetrics {
@@ -139,6 +141,7 @@ impl OTPInputMetrics {
             caret_width: None,
             caret_height: None,
             snap_text: false,
+            disabled_opacity: 0.5,
         }
     }
 }
@@ -647,7 +650,9 @@ impl Render for OTPInput {
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(colors.text)
                 .when_some(metrics.font_family.clone(), |digit, family| digit.font_family(family))
-                .when(disabled, |digit| digit.opacity(0.5).cursor_not_allowed())
+                .when(disabled, |digit| {
+                    digit.opacity(metrics.disabled_opacity).cursor_not_allowed()
+                })
                 .when(!disabled, |digit| digit.cursor_text())
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     target.update(cx, |input, cx| input.focus(window, cx))

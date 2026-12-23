@@ -178,6 +178,7 @@ pub mod notification_stack;
 pub mod number_field;
 pub mod orbital_loading_ring;
 pub mod origin_dropdown;
+pub mod otp_card;
 pub mod otp_input;
 pub mod package_box;
 pub mod panel_text;
@@ -370,6 +371,7 @@ pub use notification_stack::{
 pub use number_field::NumberField;
 pub use orbital_loading_ring::{OrbitalLoadingRing, OrbitalVariant};
 pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
+pub use otp_card::{OTPCard, OTPCardStatus, OTPCardTexts};
 pub use otp_input::{OTPInput, OTPInputColors, OTPInputMetrics, OTPInputSelectors};
 pub use package_box::{PackageBox, PackageBoxColors, PackageSlip, PackageSlipItem};
 pub use panel_text::{PanelEmpty, PanelHeading, PanelNote};

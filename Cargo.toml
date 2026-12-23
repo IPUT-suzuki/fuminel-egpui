@@ -19,6 +19,13 @@ image = "0.25"
 web-time = "1.1"
 
 [features]
+default = ["mono-font", "web-fonts"]
+# JetBrains Mono, for `Theme::font_mono`. An app that leaves it out sets the theme's `font_mono` to a font it has.
+mono-font = []
+# On the web, the Japanese font (3.6 MB) in the binary. An app that leaves it out can download the file beside the
+# binary, `assets/fonts/NotoSansCJKjp-Regular-Subset.otf`, and give it to `TextSystem::add_fonts`: the page then opens
+# before it arrives.
+web-fonts = []
 # `hover::seen` and `hover::frames`, which let an app's tests read what the hover parts did. For tests only: their form
 # may change between versions.
 test-support = []

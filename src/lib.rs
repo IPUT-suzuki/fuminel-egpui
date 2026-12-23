@@ -461,7 +461,7 @@ pub use sticky_pages::{StickyPage, StickyPageItem, StickyPages};
 pub use story_card::{StoryCard, StoryCards};
 pub use stretch_switch::{StretchSwitch, StretchSwitchColors, StretchSwitchMetrics, StretchSwitchMotion};
 pub use tab_strip::{TabStrip, TabStripHandle, TabStripItem};
-pub use text_input::{TextInput, TextInputEvent};
+pub use text_input::{TextHistory, TextInput, TextInputEvent};
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};
 pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};
 pub use torque_dial::TorqueDial;

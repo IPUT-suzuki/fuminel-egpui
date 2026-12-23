@@ -350,6 +350,20 @@ impl TextBuffer {
         self.marked_range = None;
     }
 
+    /// Puts `new` in place of `range`, keeping the selection on the text around it. What was selected in `range` ends
+    /// up after `new`.
+    pub fn replace_around_cursor(&mut self, range: Range<usize>, new: &str) {
+        self.text.replace_range(range.clone(), new);
+        let moved = |at: usize| {
+            if at <= range.start {
+                at
+            } else {
+                range.start + new.len() + at.saturating_sub(range.end)
+            }
+        };
+        self.selected_range = moved(self.selected_range.start)..moved(self.selected_range.end);
+    }
+
     /// What editing replaces: the UTF-16 range given, else the text being composed, else the selection.
     fn target(&self, range_utf16: Option<Range<usize>>) -> Range<usize> {
         match range_utf16 {

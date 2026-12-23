@@ -61,8 +61,9 @@ impl Assets {
 }
 
 #[cfg(target_arch = "wasm32")]
+#[cfg_attr(not(feature = "web-fonts"), allow(dead_code))]
 pub(crate) const JAPANESE_FAMILY: &str = "Noto Sans CJK JP";
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "web-fonts"))]
 const JAPANESE_FONT: &[u8] = include_bytes!("../assets/fonts/NotoSansCJKjp-Regular-Subset.otf");
 
 impl AssetSource for Assets {
@@ -72,6 +73,7 @@ impl AssetSource for Assets {
         #[cfg(target_arch = "wasm32")]
         match path {
             "fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf" => return Ok(Some(Cow::Borrowed(FONTS[0]))),
+            #[cfg(feature = "web-fonts")]
             "fonts/lilex/Lilex-Regular.ttf" => return Ok(Some(Cow::Borrowed(JAPANESE_FONT))),
             _ => {}
         }
@@ -85,14 +87,17 @@ impl AssetSource for Assets {
 
 /// The weights EasyUI's `fonts.css` loads: Geist from 400 to 800, so that a heavier weight (`font-black`) is drawn in
 /// 800, as Chrome draws it there, and JetBrains Mono from 400 to 600.
-const FONTS: [&[u8]; 8] = [
+const FONTS: &[&[u8]] = &[
     include_bytes!("../assets/fonts/Geist-Regular.ttf"),
     include_bytes!("../assets/fonts/Geist-Medium.ttf"),
     include_bytes!("../assets/fonts/Geist-SemiBold.ttf"),
     include_bytes!("../assets/fonts/Geist-Bold.ttf"),
     include_bytes!("../assets/fonts/Geist-ExtraBold.ttf"),
+    #[cfg(feature = "mono-font")]
     include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
+    #[cfg(feature = "mono-font")]
     include_bytes!("../assets/fonts/JetBrainsMono-Medium.ttf"),
+    #[cfg(feature = "mono-font")]
     include_bytes!("../assets/fonts/JetBrainsMono-SemiBold.ttf"),
 ];
 
@@ -109,6 +114,7 @@ pub fn init(cx: &mut App) {
     cx.text_system()
         .add_fonts(vec![
             Cow::Borrowed(include_bytes!("../assets/fonts/DejaVuSans.ttf")),
+            #[cfg(feature = "web-fonts")]
             Cow::Borrowed(JAPANESE_FONT),
         ])
         .expect("Web fallback font");

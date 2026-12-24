@@ -111,7 +111,7 @@ pub use history::TextHistory;
 
 /// What a [`TextInput`] tells its owner. Subscribe to it with `cx.subscribe(&input, …)` or
 /// `cx.subscribe_in(&input, window, …)`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TextInputEvent {
     /// The user changed the text: typing, the IME, pasting, cutting, deleting (an `<input>`'s `input` event, React's
@@ -141,8 +141,8 @@ pub enum TextInputEvent {
     },
     /// Backspace with the cursor at the start and nothing selected, which deletes nothing: an empty field's, too.
     BackspaceAtStart,
-    /// ⌘V (Ctrl+V elsewhere), with [`TextInput::paste_to_owner`]: the owner reads the clipboard itself.
-    Paste,
+    /// ⌘V (Ctrl+V elsewhere), or a paste from the browser's menu, with [`TextInput::paste_to_owner`]: the text pasted.
+    Paste(String),
 }
 
 /// How long the cursor shows, then hides, while it blinks.
@@ -337,7 +337,7 @@ impl TextInput {
         self
     }
 
-    /// Sends ⌘V (Ctrl+V elsewhere) to the owner as [`TextInputEvent::Paste`] instead of pasting.
+    /// Sends what is pasted to the owner as [`TextInputEvent::Paste`] instead of putting it in the field.
     pub fn paste_to_owner(mut self, to_owner: bool) -> Self {
         self.paste_to_owner = to_owner;
         self
@@ -1000,11 +1000,6 @@ impl TextInput {
                     cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string(text));
                 }
             }
-            "v" if secondary && self.paste_to_owner => {
-                cx.emit(TextInputEvent::Paste);
-                cx.stop_propagation();
-                return;
-            }
             "v" if secondary => {
                 // A browser gives no clipboard here. Left alone, the key makes it paste through the platform's input
                 // handler instead.
@@ -1014,6 +1009,11 @@ impl TextInput {
                 else {
                     return;
                 };
+                if self.paste_to_owner {
+                    cx.emit(TextInputEvent::Paste(text));
+                    cx.stop_propagation();
+                    return;
+                }
                 self.buffer.insert(&text);
             }
             // A character typed: the platform gives it to the IME, or to `replace_text_in_range`.
@@ -1177,6 +1177,17 @@ impl gpui::EntityInputHandler for TextInput {
 
     fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.apply_edit(cx, |buffer| buffer.unmark_text());
+    }
+
+    fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(text) = item.text() else {
+            return;
+        };
+        if !self.paste_to_owner {
+            self.replace_text_in_range(None, &text, window, cx);
+        } else if !self.disabled && !self.read_only {
+            cx.emit(TextInputEvent::Paste(text));
+        }
     }
 
     fn replace_text_in_range(

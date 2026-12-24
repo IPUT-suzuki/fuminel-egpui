@@ -541,14 +541,8 @@ impl OTPInput {
             TextInputEvent::Right if index < self.reach() => self.focus_box(index + 1, window, cx),
             TextInputEvent::Focus if index > self.reach() => self.focus_box(self.reach(), window, cx),
             TextInputEvent::Focus => input.update(cx, |input, cx| input.select_all(cx)),
-            TextInputEvent::Paste => {
-                let Some(text) = cx
-                    .read_clipboard(gpui::ClipboardKind::Standard)
-                    .and_then(|item| item.text())
-                else {
-                    return;
-                };
-                let pasted: String = (self.accept)(&text).chars().take(self.length).collect();
+            TextInputEvent::Paste(text) => {
+                let pasted: String = (self.accept)(text).chars().take(self.length).collect();
                 if pasted.is_empty() {
                     return;
                 }
@@ -1024,6 +1018,20 @@ mod tests {
                 assert_eq!(focused_box(&input, cx), Some(3));
             }
         }
+    }
+
+    // A browser gives no clipboard to a key press, and brings the text by its own paste.
+    #[gpui::test]
+    fn a_paste_the_browser_brings_fills_every_box(cx: &mut TestAppContext) {
+        let (input, _, mut cx) = pair_window(cx, false, true, "");
+        let cx = &mut cx;
+        click_box(cx, 0);
+        let first = input.read_with(cx, |input, _| input.boxes[0].clone());
+        first.update_in(cx, |field, window, cx| {
+            let item = gpui::ClipboardItem::new_string("abcd".into());
+            gpui::EntityInputHandler::paste(field, item, window, cx);
+        });
+        assert_eq!(input.read_with(cx, |input, _| input.code()), "ABCD");
     }
 
     // Coming to a box that has a character, by ← or by a click, selects it, so that what is typed replaces it.

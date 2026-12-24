@@ -18,6 +18,13 @@ impl Render for IconButtonPage {
             .justify_center()
             .gap_4()
             .child(IconButton::new("close", Icon::new(IconName::X), "Close").size(IconButtonSize::Sm))
+            .child(
+                div().w_40().flex().child(
+                    IconButton::new("write", Icon::new(IconName::BookOpen), "Write")
+                        .size(IconButtonSize::Lg)
+                        .labeled(true),
+                ),
+            )
             .child(IconButton::new("add", Icon::new(IconName::Plus), "Add"))
             .child(
                 IconButton::new("panel", Icon::new(IconName::PanelLeft), "Toggle the panel")

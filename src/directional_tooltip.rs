@@ -83,6 +83,7 @@ pub struct DirectionalTooltip {
     show_arrow: bool,
     offset: Pixels,
     force_open: bool,
+    disabled: bool,
     style: StyleRefinement,
 }
 
@@ -99,6 +100,7 @@ impl DirectionalTooltip {
             show_arrow: true,
             offset: px(8.),
             force_open: false,
+            disabled: false,
             style: StyleRefinement::default(),
         }
     }
@@ -142,6 +144,12 @@ impl DirectionalTooltip {
     /// Shows it all the time (for design previews).
     pub fn force_open(mut self, force: bool) -> Self {
         self.force_open = force;
+        self
+    }
+
+    /// Whether it stays hidden, as when what it says is already on screen.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 }
@@ -227,7 +235,14 @@ impl RenderOnce for DirectionalTooltip {
                 });
             }
         }
-        let open = state.read(cx).open || self.force_open;
+        if self.disabled {
+            // It does not come up later either, under a pointer that has stayed.
+            state.update(cx, |state, _| {
+                state.pending = None;
+                state.open = false;
+            });
+        }
+        let open = (state.read(cx).open || self.force_open) && !self.disabled;
         let side = self.side;
         let theme = cx.theme().clone();
 

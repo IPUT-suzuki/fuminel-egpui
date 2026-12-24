@@ -1,5 +1,5 @@
-//! A button that shows only an icon: its label is a tooltip. It is not one of EasyUI's components; it was drawn for
-//! Fuminel's writing screen.
+//! A button that shows only an icon: its label is a tooltip, or stands beside the icon ([`IconButton::labeled`]). It is
+//! not one of EasyUI's components; it was drawn for Fuminel's writing screen.
 //!
 //! The area that takes the press is larger than the ground that lights up, so that a finger can hit it.
 
@@ -57,6 +57,7 @@ pub struct IconButton {
     selected: bool,
     disabled: bool,
     keep_focus: bool,
+    labeled: bool,
     color: Option<Hsla>,
     tooltip_side: TooltipSide,
     on_click: Option<ClickHandler>,
@@ -73,6 +74,7 @@ impl IconButton {
             selected: false,
             disabled: false,
             keep_focus: false,
+            labeled: false,
             color: None,
             tooltip_side: TooltipSide::Bottom,
             on_click: None,
@@ -101,6 +103,13 @@ impl IconButton {
     /// being written in should: on a phone, the keyboard then stays open.
     pub fn keep_focus(mut self, keep_focus: bool) -> Self {
         self.keep_focus = keep_focus;
+        self
+    }
+
+    /// Shows the label beside the icon in place of the tooltip, for a rail that widens: the button takes the width of
+    /// what holds it, and the icon stays where it was.
+    pub fn labeled(mut self, labeled: bool) -> Self {
+        self.labeled = labeled;
         self
     }
 
@@ -140,17 +149,19 @@ impl RenderOnce for IconButton {
             .side(self.tooltip_side)
             .show_arrow(false)
             .delay_duration(Duration::from_millis(400))
-            .content(self.label);
+            .disabled(self.labeled)
+            .content(self.label.clone());
         let button = div()
             .id(self.id)
             .group(group.clone())
             .track_focus(&focus)
-            .w(area.width)
             .h(area.height)
-            .flex_none()
             .flex()
             .items_center()
-            .justify_center()
+            .map(|button| match self.labeled {
+                true => button.flex_1().min_w_0().px((area.width - face) / 2.),
+                false => button.w(area.width).flex_none().justify_center(),
+            })
             .map(|button| match self.disabled {
                 true => button.opacity(0.35),
                 false => button.cursor_pointer(),
@@ -168,16 +179,23 @@ impl RenderOnce for IconButton {
             .child(
                 div()
                     .relative()
-                    .size(face)
+                    .h(face)
                     .flex()
                     .items_center()
-                    .justify_center()
+                    .map(|button| match self.labeled {
+                        true => button.flex_1().min_w_0().px((face - icon) / 2.).gap(px(8.)),
+                        false => button.w(face).justify_center(),
+                    })
                     .rounded(RADIUS)
                     .when(self.selected, |button| button.bg(ground))
                     .when(!self.disabled, |button| {
                         button.group_hover(group, |button| button.bg(ground))
                     })
                     .child(self.icon.size(icon).color(color))
+                    .when(self.labeled, |button| {
+                        let label = div().min_w_0().overflow_hidden().whitespace_nowrap();
+                        button.child(label.text_size(px(13.)).text_color(color).child(self.label))
+                    })
                     .when(focused, |button| {
                         button.child(focus_visible(RADIUS, theme.indicator_active))
                     }),

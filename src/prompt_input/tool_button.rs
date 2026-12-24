@@ -349,7 +349,7 @@ mod tests {
     #[gpui::test]
     fn the_hover_stays_after_a_key_goes_down(cx: &mut gpui::TestAppContext) {
         let inks: Rc<RefCell<Vec<Hsla>>> = Default::default();
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let inks = inks.clone();
             move |_, _| Holder {
                 draw: Rc::new(move || {
@@ -369,11 +369,13 @@ mod tests {
                 keys: Default::default(),
             }
         });
+        let cx = &mut cx;
         let settle = |cx: &mut gpui::VisualTestContext| {
             for _ in 0..4 {
                 cx.update(|window, _| window.refresh());
-                cx.run_until_parked();
-                cx.executor().advance_clock(std::time::Duration::from_millis(30));
+                cx.run_until_parked_with_frame();
+                cx.background_executor()
+                    .advance_clock(std::time::Duration::from_millis(30));
             }
         };
         cx.simulate_mouse_move(point(px(500.), px(500.)), None, Modifiers::default());

@@ -34,7 +34,7 @@ use web_time::{Duration, Instant};
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement,
     MouseButton, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Result, SharedString, Styled, Task, Window,
-    canvas, div, percentage, point, prelude::*, px, rems, rgb, size,
+    canvas, div, point, prelude::*, px, rems, rgb, size, turns,
 };
 
 use crate::focus::{focus_visible, is_focus_visible, keyed_focus};
@@ -458,7 +458,7 @@ impl RenderOnce for PullToRefresh {
                             .with_animation(
                                 child_id(&id, "spin"),
                                 Animation::new(Duration::from_millis(750)).repeat(),
-                                |icon, delta| icon.rotate(percentage(delta)),
+                                |icon, delta| icon.rotate(turns(delta)),
                             ),
                     )
                     .into_any_element(),

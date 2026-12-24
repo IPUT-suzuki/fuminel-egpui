@@ -1452,13 +1452,13 @@ mod tests {
 
     /// A window with a stack of three notifications the page keeps (the first of three lines of text, the others of
     /// one), 384px wide at the top left. `edit` changes the stack.
-    fn stack_window<'a>(
-        cx: &'a mut TestAppContext,
+    fn stack_window(
+        cx: &mut TestAppContext,
         told: &Rc<Told>,
         edit: impl Fn(NotificationStack) -> NotificationStack + 'static,
-    ) -> &'a mut VisualTestContext {
+    ) -> VisualTestContext {
         let told = told.clone();
-        let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+        let (_, mut cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
             draw: Rc::new(move || {
                 let items = vec![
                     NotificationItem::new(
@@ -1487,10 +1487,10 @@ mod tests {
             }),
             keys: Default::default(),
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         cx
     }
@@ -1505,7 +1505,8 @@ mod tests {
     #[gpui::test]
     fn a_dismissed_card_is_told_to_the_page_that_keeps_the_notifications(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = stack_window(cx, &told, |stack| stack);
+        let mut cx = stack_window(cx, &told, |stack| stack);
+        let cx = &mut cx;
         let at = center(cx, "x-a");
         cx.simulate_click(at, Modifiers::none());
         assert_eq!(*told.dismissed.borrow(), ["a"]);
@@ -1522,7 +1523,8 @@ mod tests {
     #[gpui::test]
     fn a_card_is_selected_by_a_click_and_not_by_the_end_of_a_drag(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = stack_window(cx, &told, |stack| stack.metrics(|m| m.drag_distance = 3.));
+        let mut cx = stack_window(cx, &told, |stack| stack.metrics(|m| m.drag_distance = 3.));
+        let cx = &mut cx;
         // Below the × and the text of the first card, which is over the others.
         let card = cx.debug_bounds("card-a").expect("drawn");
         let from = point(card.left() + px(40.), card.bottom() - px(6.));
@@ -1531,7 +1533,7 @@ mod tests {
         cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(from + point(px(10.), px(0.)), MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_up(from + point(px(10.), px(0.)), MouseButton::Left, Modifiers::none());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(*told.selected.borrow(), ["a"]);
         assert!(told.dismissed.borrow().is_empty());
     }
@@ -1542,18 +1544,19 @@ mod tests {
         // A card let go stays where it was, so each drag is in a window of its own.
         for (by, dismissed) in [(50., 0), (80., 1)] {
             let told = Rc::new(Told::default());
-            let cx = stack_window(cx, &told, |stack| stack.metrics(|m| m.drag_distance = 3.));
+            let mut cx = stack_window(cx, &told, |stack| stack.metrics(|m| m.drag_distance = 3.));
+            let cx = &mut cx;
             let card = cx.debug_bounds("card-a").expect("drawn");
             let from = point(card.left() + px(40.), card.bottom() - px(6.));
             cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
             // The window is drawn between the events: the stack follows the pointer from the frame after the press.
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             cx.simulate_mouse_move(from + point(px(by), px(0.)), MouseButton::Left, Modifiers::none());
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             cx.simulate_mouse_up(from + point(px(by), px(0.)), MouseButton::Left, Modifiers::none());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             assert_eq!(told.dismissed.borrow().len(), dismissed, "dragged {by}px");
             if dismissed == 1 {
                 assert_eq!(*told.dismissed.borrow(), ["a"]);
@@ -1569,23 +1572,24 @@ mod tests {
             // A card let go stays where it was, so each drag is in a window of its own.
             for (by, dismissed) in [(60., 0), (70., 1)] {
                 let told = Rc::new(Told::default());
-                let cx = stack_window(cx, &told, move |stack| {
+                let mut cx = stack_window(cx, &told, move |stack| {
                     stack.metrics(move |m| {
                         m.stack_layout = layout;
                         m.drag_distance = 3.;
                     })
                 });
+                let cx = &mut cx;
                 // The middle of the first card, which the second and the third are behind, as tall as it or not.
                 let card = cx.debug_bounds("card-a").expect("drawn");
                 let from = point(card.left() + px(40.), card.top() + card.size.height / 2.);
                 cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
                 cx.update(|window, _| window.refresh());
-                cx.run_until_parked();
+                cx.run_until_parked_with_frame();
                 cx.simulate_mouse_move(from + point(px(by), px(0.)), MouseButton::Left, Modifiers::none());
                 cx.update(|window, _| window.refresh());
-                cx.run_until_parked();
+                cx.run_until_parked_with_frame();
                 cx.simulate_mouse_up(from + point(px(by), px(0.)), MouseButton::Left, Modifiers::none());
-                cx.run_until_parked();
+                cx.run_until_parked_with_frame();
                 // 60px is not more than the 60px that dismisses, as framer-motion's `offset.x > 60`.
                 assert_eq!(told.dismissed.borrow().len(), dismissed, "{layout:?} dragged {by}px");
                 if dismissed == 1 {
@@ -1593,7 +1597,8 @@ mod tests {
                 }
             }
             let told = Rc::new(Told::default());
-            let cx = stack_window(cx, &told, move |stack| stack.metrics(move |m| m.stack_layout = layout));
+            let mut cx = stack_window(cx, &told, move |stack| stack.metrics(move |m| m.stack_layout = layout));
+            let cx = &mut cx;
             let card = cx.debug_bounds("card-a").expect("drawn");
             cx.simulate_click(
                 point(card.left() + px(40.), card.top() + card.size.height / 2.),
@@ -1608,7 +1613,8 @@ mod tests {
     fn the_cards_behind_the_first_are_as_tall_as_it_only_in_the_first_cards_layout(cx: &mut TestAppContext) {
         for (layout, as_tall) in [(StackLayout::EasyUI, false), (StackLayout::FirstCard, true)] {
             let told = Rc::new(Told::default());
-            let cx = stack_window(cx, &told, move |stack| stack.metrics(move |m| m.stack_layout = layout));
+            let mut cx = stack_window(cx, &told, move |stack| stack.metrics(move |m| m.stack_layout = layout));
+            let cx = &mut cx;
             let first = cx.debug_bounds("card-a").expect("drawn").size.height;
             let second = cx.debug_bounds("card-b").expect("drawn").size.height;
             assert_eq!(second == first, as_tall, "{layout:?}: {first:?} and {second:?}");
@@ -1619,15 +1625,17 @@ mod tests {
     #[gpui::test]
     fn the_buttons_show_by_the_words_and_numbers_they_are_given(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = stack_window(cx, &told, |stack| {
+        let mut cx = stack_window(cx, &told, |stack| {
             stack
                 .labels(|l| l.read_all = "Read".into())
                 .metrics(|m| m.toggle_from = 4)
         });
+        let cx = &mut cx;
         assert!(cx.debug_bounds("toggle").is_none());
         assert!(cx.debug_bounds("read-all").is_some());
         let told = Rc::new(Told::default());
-        let cx = stack_window(cx, &told, |stack| stack.metrics(|m| m.toggle_from = 2));
+        let mut cx = stack_window(cx, &told, |stack| stack.metrics(|m| m.toggle_from = 2));
+        let cx = &mut cx;
         assert!(cx.debug_bounds("toggle").is_some());
     }
 
@@ -1659,10 +1667,11 @@ mod tests {
         let stops = NotificationFocus::new();
         // Not drawn yet: nothing to move the focus to.
         assert!(stops.is_empty());
-        let cx = stack_window(cx, &told, {
+        let mut cx = stack_window(cx, &told, {
             let stops = stops.clone();
             move |stack| stack.stops(&stops)
         });
+        let cx = &mut cx;
         // The "Mark all read" and the expand buttons, then a select and a dismiss stop for each of the three cards.
         assert_eq!(stops.len(), 2 + 3 * 2);
         let handles = stops.stops.borrow().clone();
@@ -1686,7 +1695,7 @@ mod tests {
     #[gpui::test]
     fn a_stack_with_no_stop_leaves_the_focus_where_it_is(cx: &mut TestAppContext) {
         let stops = NotificationFocus::new();
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let stops = stops.clone();
             move |_, _| crate::focus::Holder {
                 draw: Rc::new(move || {
@@ -1700,7 +1709,8 @@ mod tests {
                 keys: Default::default(),
             }
         });
-        cx.run_until_parked();
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
         let other = cx.update(|_, cx| cx.focus_handle());
         cx.update(|window, cx| window.focus(&other, cx));
         assert!(stops.is_empty());
@@ -1714,7 +1724,7 @@ mod tests {
     fn the_icon_of_the_page_is_drawn_for_each_kind(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
         let given = Rc::new(RefCell::new(Vec::<(NotificationKind, f32, Hsla)>::new()));
-        let cx = stack_window(cx, &told, {
+        let mut cx = stack_window(cx, &told, {
             let given = given.clone();
             move |stack| {
                 let given = given.clone();
@@ -1729,6 +1739,7 @@ mod tests {
                 })
             }
         });
+        let cx = &mut cx;
         // The stack has a success, a warning and an info (the first, with the kind of none).
         for name in ["icon-success", "icon-warning", "icon-info"] {
             let bounds = cx.debug_bounds(name).unwrap_or_else(|| panic!("{name} is drawn"));
@@ -1760,7 +1771,7 @@ mod tests {
 
     fn draw_again(cx: &mut VisualTestContext) {
         cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     // Expanded, a card goes from where it was to its place in the list with the spring, in all of the way (framer-motion's
@@ -1768,7 +1779,8 @@ mod tests {
     #[gpui::test]
     fn the_cards_spread_from_where_they_were_with_the_spring(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = stack_window(cx, &told, |stack| stack);
+        let mut cx = stack_window(cx, &told, |stack| stack);
+        let cx = &mut cx;
         let stacked = top_of(cx, "card-c");
         let toggle = center(cx, "toggle");
         cx.simulate_click(toggle, Modifiers::default());
@@ -1778,7 +1790,8 @@ mod tests {
             at_first - stacked < 10.,
             "the third card has not gone far ({stacked} to {at_first}) in the first frame"
         );
-        cx.executor().advance_clock(std::time::Duration::from_millis(1500));
+        cx.background_executor()
+            .advance_clock(std::time::Duration::from_millis(1500));
         draw_again(cx);
         let spread = top_of(cx, "card-c");
         assert!(
@@ -1789,7 +1802,8 @@ mod tests {
         let toggle = center(cx, "toggle");
         cx.simulate_click(toggle, Modifiers::default());
         draw_again(cx);
-        cx.executor().advance_clock(std::time::Duration::from_millis(100));
+        cx.background_executor()
+            .advance_clock(std::time::Duration::from_millis(100));
         draw_again(cx);
         assert!(
             top_of(cx, "card-c") - stacked > 10.,

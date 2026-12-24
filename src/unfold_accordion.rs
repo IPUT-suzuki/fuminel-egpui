@@ -529,7 +529,7 @@ mod tests {
         for clip in [true, false] {
             let at: Rc<Cell<Bounds<Pixels>>> = Rc::default();
             let pressed = Rc::new(Cell::new(false));
-            let (_, cx) = cx.add_window_view({
+            let (_, mut cx) = cx.add_window_view({
                 let (at, pressed) = (at.clone(), pressed.clone());
                 move |_, _| crate::focus::Holder {
                     draw: Rc::new(move || {
@@ -560,10 +560,11 @@ mod tests {
                     keys: Default::default(),
                 }
             });
+            let cx = &mut cx;
             // The content's height is measured in the first frame.
             for _ in 0..3 {
                 cx.update(|window, _| window.refresh());
-                cx.run_until_parked();
+                cx.run_until_parked_with_frame();
             }
             let origin = at.get().origin;
             cx.simulate_mouse_down(
@@ -583,7 +584,7 @@ mod tests {
 
         // How high the box cutting the content is, at each frame the content is painted in.
         let cuts: Rc<RefCell<Vec<f32>>> = Rc::default();
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let cuts = cuts.clone();
             move |_, _| crate::focus::Holder {
                 draw: Rc::new(move || {
@@ -610,9 +611,10 @@ mod tests {
                 keys: Default::default(),
             }
         });
+        let cx = &mut cx;
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         let cuts = cuts.borrow();
         assert_eq!(cuts.first(), Some(&0.));

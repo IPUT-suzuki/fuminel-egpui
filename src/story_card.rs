@@ -664,12 +664,12 @@ impl StoryCards {
             .gap(px(gap))
             .overflow_hidden()
             .child(probe)
-            .on_scroll(move |event: &ScrollEvent, _, cx| {
+            .on_scroll(move |event: &ScrollEvent, window, cx| {
                 if !enabled {
                     return;
                 }
                 // The browser's `deltaX` and `deltaY` point the other way from GPUI's.
-                let delta = event.delta.pixel_delta(px(40.));
+                let delta = event.delta.pixel_delta(px(40.), window.viewport_size());
                 let (dx, dy) = (-f32::from(delta.x), -f32::from(delta.y));
                 let delta = if dx.abs() > dy.abs() { dx } else { dy };
                 if delta.abs() < 18. {

@@ -21,7 +21,7 @@ use web_time::{Duration, Instant};
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Bounds, ClipboardItem, ElementId, Entity, FontWeight, Hsla, IntoElement,
     ParentElement, PathBuilder, Pixels, RenderOnce, SharedString, Styled, Task, Window, canvas, div, linear_color_stop,
-    linear_gradient, percentage, point, prelude::*, px, relative, rgb, size,
+    linear_gradient, point, prelude::*, px, relative, rgb, size, turns,
 };
 
 use crate::focus::{is_focus_visible, keyed_focus, outline_with_border};
@@ -1041,7 +1041,10 @@ impl RenderOnce for PaymentReceiptPrinter {
                 let state = state.clone();
                 let order_number = self.order_number.clone();
                 move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(order_number.to_string()));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(order_number.to_string()),
+                    );
                     let reset = state.clone();
                     let task = after(Duration::from_secs(2), window, cx, move |_, cx| {
                         reset.update(cx, |state, cx| {
@@ -1062,7 +1065,7 @@ impl RenderOnce for PaymentReceiptPrinter {
                     .with_animation(
                         child_id(&id, "spin"),
                         Animation::new(Duration::from_secs(1)).repeat(),
-                        |icon, delta| icon.rotate(percentage(delta)),
+                        |icon, delta| icon.rotate(turns(delta)),
                     )
                     .into_any_element()
             } else {

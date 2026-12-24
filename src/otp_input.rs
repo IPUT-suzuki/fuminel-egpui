@@ -542,7 +542,10 @@ impl OTPInput {
             TextInputEvent::Focus if index > self.reach() => self.focus_box(self.reach(), window, cx),
             TextInputEvent::Focus => input.update(cx, |input, cx| input.select_all(cx)),
             TextInputEvent::Paste => {
-                let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+                let Some(text) = cx
+                    .read_clipboard(gpui::ClipboardKind::Standard)
+                    .and_then(|item| item.text())
+                else {
                     return;
                 };
                 let pasted: String = (self.accept)(&text).chars().take(self.length).collect();
@@ -689,6 +692,7 @@ impl Render for OTPInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::Platform as _;
     use gpui::{Modifiers, TestAppContext, VisualTestContext};
     use std::cell::RefCell;
 
@@ -702,7 +706,7 @@ mod tests {
     const ALPHABET: &str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
     /// A window of an `OTPInput` of two groups of two, taking the characters of `ALPHABET` in capitals, with its boxes sharing the row.
-    fn code_window(cx: &mut TestAppContext, contiguous: bool) -> (Entity<OTPInput>, &mut VisualTestContext) {
+    fn code_window(cx: &mut TestAppContext, contiguous: bool) -> (Entity<OTPInput>, VisualTestContext) {
         let (input, cx) = cx.add_window_view(|window, cx| {
             OTPInput::new(window, cx)
                 .groups([2, 2])
@@ -717,14 +721,14 @@ mod tests {
                     s.boxes = Some("box".into());
                 })
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (input, cx)
     }
 
     fn click_box(cx: &mut VisualTestContext, index: usize) {
         let center = cx.debug_bounds(BOXES[index]).expect("drawn").center();
         cx.simulate_click(center, Modifiers::none());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     fn focused_box(input: &Entity<OTPInput>, cx: &mut VisualTestContext) -> Option<usize> {
@@ -740,7 +744,8 @@ mod tests {
     // The boxes of two groups share the row, with a "-" between the groups that no box is.
     #[gpui::test]
     fn groups_share_the_row_with_a_separator_between_them(cx: &mut TestAppContext) {
-        let (input, cx) = code_window(cx, false);
+        let (input, mut cx) = code_window(cx, false);
+        let cx = &mut cx;
         assert_eq!(input.read_with(cx, |input, _| input.boxes.len()), 4);
         let row = cx.debug_bounds("row").expect("drawn");
         let boxes: Vec<_> = BOXES.iter().map(|name| cx.debug_bounds(name).expect("drawn")).collect();
@@ -761,7 +766,8 @@ mod tests {
     // Typing puts a character in the box and moves on; what the code has none of is not put in.
     #[gpui::test]
     fn what_the_code_takes_goes_in_capitals_and_the_rest_is_left_out(cx: &mut TestAppContext) {
-        let (input, cx) = code_window(cx, false);
+        let (input, mut cx) = code_window(cx, false);
+        let cx = &mut cx;
         click_box(cx, 0);
         cx.simulate_input("a");
         assert_eq!(input.read_with(cx, |input, _| input.code()), "A");
@@ -775,7 +781,8 @@ mod tests {
     // A code is a string: the boxes after the first empty one are not reached, and emptying a box moves the rest back.
     #[gpui::test]
     fn a_contiguous_code_is_reached_up_to_its_first_empty_box_and_closes_up(cx: &mut TestAppContext) {
-        let (input, cx) = code_window(cx, true);
+        let (input, mut cx) = code_window(cx, true);
+        let cx = &mut cx;
         click_box(cx, 0);
         cx.simulate_input("ab");
         assert_eq!(input.read_with(cx, |input, _| input.code()), "AB");
@@ -796,7 +803,7 @@ mod tests {
         assert_eq!(focused_box(&input, cx), Some(1));
         // Emptying a box of the middle moves the ones after it back.
         input.update(cx, |input, cx| input.set_value("ABCD", cx));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         click_box(cx, 1);
         cx.simulate_keystrokes("backspace");
         assert_eq!(input.read_with(cx, |input, _| input.code()), "ACD");
@@ -806,7 +813,8 @@ mod tests {
     // By default each box is a field of its own, as EasyUI's: a hole stays, and the last box can be reached at once.
     #[gpui::test]
     fn without_contiguous_a_box_is_reached_wherever_it_is(cx: &mut TestAppContext) {
-        let (input, cx) = code_window(cx, false);
+        let (input, mut cx) = code_window(cx, false);
+        let cx = &mut cx;
         click_box(cx, 3);
         assert_eq!(focused_box(&input, cx), Some(3));
         cx.simulate_input("z");
@@ -825,17 +833,17 @@ mod tests {
         }
     }
 
-    fn host_window<'a>(
-        cx: &'a mut TestAppContext,
+    fn host_window(
+        cx: &mut TestAppContext,
         value: &'static str,
-    ) -> (Entity<OTPInput>, Entity<Host>, &'a mut VisualTestContext) {
+    ) -> (Entity<OTPInput>, Entity<Host>, VisualTestContext) {
         let mut made = None;
         let (host, cx) = cx.add_window_view(|window, cx| {
             let input = cx.new(|cx| OTPInput::new(window, cx).groups([2, 2]).contiguous(true).value(value));
             made = Some(input.clone());
             Host { input, show: false }
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (made.expect("made"), host, cx)
     }
 
@@ -844,10 +852,11 @@ mod tests {
     #[gpui::test]
     fn the_focus_goes_to_the_first_empty_box_even_before_the_row_is_drawn(cx: &mut TestAppContext) {
         for (value, at) in [("", 0), ("AB", 2), ("ABC", 3), ("ABCD", 3)] {
-            let (input, host, cx) = host_window(cx, value);
+            let (input, host, mut cx) = host_window(cx, value);
+            let cx = &mut cx;
             assert!(input.read_with(cx, |input, _| input.boxes.is_empty()), "not drawn yet");
             input.update_in(cx, |input, window, cx| input.focus(window, cx));
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             assert_eq!(input.read_with(cx, |input, _| input.boxes.len()), 4, "{value:?}");
             assert_eq!(focused_box(&input, cx), Some(at), "{value:?}");
             assert!(cx.update(|window, cx| input.read(cx).is_focused(window, cx)));
@@ -856,7 +865,7 @@ mod tests {
                 host.show = true;
                 cx.notify();
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             assert_eq!(focused_box(&input, cx), Some(at), "{value:?} after the draw");
         }
     }
@@ -864,7 +873,8 @@ mod tests {
     // Whether any box has the focus: none before, one after it moves, none once something else has it.
     #[gpui::test]
     fn the_row_is_focused_while_one_of_its_boxes_is(cx: &mut TestAppContext) {
-        let (input, _host, cx) = host_window(cx, "");
+        let (input, _host, mut cx) = host_window(cx, "");
+        let cx = &mut cx;
         assert!(!cx.update(|window, cx| input.read(cx).is_focused(window, cx)));
         input.update_in(cx, |input, window, cx| input.focus(window, cx));
         assert!(cx.update(|window, cx| input.read(cx).is_focused(window, cx)));
@@ -877,7 +887,7 @@ mod tests {
     #[gpui::test]
     fn enter_in_a_box_hands_the_code_as_it_is_to_the_page(cx: &mut TestAppContext) {
         let submitted = Rc::new(RefCell::new(Vec::<String>::new()));
-        let (input, cx) = cx.add_window_view({
+        let (input, mut cx) = cx.add_window_view({
             let submitted = submitted.clone();
             move |window, cx| {
                 let submitted = submitted.clone();
@@ -894,7 +904,8 @@ mod tests {
                     .selectors(|s| s.boxes = Some("box".into()))
             }
         });
-        cx.run_until_parked();
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
         click_box(cx, 0);
         cx.simulate_input("ab");
         cx.simulate_keystrokes("enter");
@@ -922,12 +933,12 @@ mod tests {
         }
     }
 
-    fn pair_window<'a>(
-        cx: &'a mut TestAppContext,
+    fn pair_window(
+        cx: &mut TestAppContext,
         to_other: bool,
         contiguous: bool,
         value: &'static str,
-    ) -> (Entity<OTPInput>, FocusHandle, &'a mut VisualTestContext) {
+    ) -> (Entity<OTPInput>, FocusHandle, VisualTestContext) {
         let mut made = None;
         let (_, cx) = cx.add_window_view(|window, cx| {
             let other = cx.focus_handle();
@@ -953,7 +964,7 @@ mod tests {
             made = Some((input.clone(), other.clone()));
             Pair { input, other }
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let (input, other) = made.expect("made");
         (input, other, cx)
     }
@@ -968,7 +979,8 @@ mod tests {
             (false, "ABCD", "x"),
             (true, "ABCD", "x"),
         ] {
-            let (input, other, cx) = pair_window(cx, to_other, false, value);
+            let (input, other, mut cx) = pair_window(cx, to_other, false, value);
+            let cx = &mut cx;
             if value.is_empty() {
                 click_box(cx, 0);
             } else {
@@ -996,8 +1008,12 @@ mod tests {
     #[gpui::test]
     fn what_on_complete_does_with_the_focus_stays_after_a_paste(cx: &mut TestAppContext) {
         for to_other in [false, true] {
-            let (input, other, cx) = pair_window(cx, to_other, true, "");
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string("abcd".into()));
+            let (input, other, mut cx) = pair_window(cx, to_other, true, "");
+            let cx = &mut cx;
+            cx.platform().write_clipboard(
+                gpui::ClipboardKind::Standard,
+                gpui::ClipboardItem::new_string("abcd".into()),
+            );
             click_box(cx, 0);
             cx.simulate_keystrokes("secondary-v");
             assert_eq!(input.read_with(cx, |input, _| input.code()), "ABCD");
@@ -1013,7 +1029,7 @@ mod tests {
     // Coming to a box that has a character, by ← or by a click, selects it, so that what is typed replaces it.
     #[gpui::test]
     fn a_box_with_a_character_has_it_selected_when_the_focus_comes_to_it(cx: &mut TestAppContext) {
-        let (input, cx) = cx.add_window_view(|window, cx| {
+        let (input, mut cx) = cx.add_window_view(|window, cx| {
             OTPInput::new(window, cx)
                 .groups([2, 3])
                 .accept(|text| {
@@ -1025,7 +1041,8 @@ mod tests {
                 .contiguous(true)
                 .selectors(|s| s.boxes = Some("box".into()))
         });
-        cx.run_until_parked();
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
         let selected = |input: &Entity<OTPInput>, at: usize, cx: &mut VisualTestContext| {
             input.read_with(cx, |input, cx| {
                 input.boxes[at].read(cx).selected_text().map(str::to_owned)
@@ -1037,7 +1054,7 @@ mod tests {
         cx.simulate_keystrokes("left");
         assert_eq!(focused_box(&input, cx), Some(3));
         cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(selected(&input, 3, cx).as_deref(), Some("D"), "by ←");
         cx.simulate_keystrokes("left");
         assert_eq!(selected(&input, 2, cx).as_deref(), Some("C"), "by ← again");

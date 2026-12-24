@@ -747,7 +747,10 @@ fn details(
                     .cursor_pointer()
                     .hover(|style| style.bg(theme.surface))
                     .on_click(move |_, window, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(email.to_string()));
+                        cx.write_clipboard(
+                            gpui::ClipboardKind::Standard,
+                            ClipboardItem::new_string(email.to_string()),
+                        );
                         // "Copied" for 2 seconds.
                         let target = state.clone();
                         let task = window.spawn(cx, async move |cx| {
@@ -835,6 +838,7 @@ fn details(
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestBackgroundExecutorExt as _;
     use gpui::{Bounds, point, px, size};
 
     use super::{PeekPlacement, PeekState};
@@ -866,7 +870,7 @@ mod tests {
 
         for hover_on_card in [true, false] {
             let drawn: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::default();
-            let (_, cx) = cx.add_window_view({
+            let (_, mut cx) = cx.add_window_view({
                 let drawn = drawn.clone();
                 move |_, _| crate::focus::Holder {
                     draw: Rc::new(move || {
@@ -886,14 +890,16 @@ mod tests {
                     keys: Default::default(),
                 }
             });
-            cx.run_until_parked();
+            let cx = &mut cx;
+            cx.run_until_parked_with_frame();
             let settle = |cx: &mut gpui::VisualTestContext| {
-                cx.executor().advance_clock(Duration::from_millis(300));
+                cx.background_executor().advance_clock(Duration::from_millis(300));
+                cx.run_frame();
                 // The card's course runs by the clock of the test.
-                cx.executor().advance_clock(Duration::from_millis(400));
+                cx.background_executor().advance_clock(Duration::from_millis(400));
                 for _ in 0..2 {
                     cx.update(|window, _| window.refresh());
-                    cx.run_until_parked();
+                    cx.run_until_parked_with_frame();
                 }
             };
             cx.simulate_mouse_move(point(px(320.), px(310.)), None, Modifiers::default());
@@ -915,7 +921,7 @@ mod tests {
 
         use gpui::{IntoElement, Modifiers, ParentElement, Styled, div, point, px};
 
-        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+        let (_, mut cx) = cx.add_window_view(|_, _| crate::focus::Holder {
             draw: Rc::new(|| {
                 let card = super::PeekCard::new("p")
                     .metrics(|m| m.scale = 0.96)
@@ -926,17 +932,18 @@ mod tests {
             }),
             keys: Default::default(),
         });
-        cx.run_until_parked();
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
         cx.simulate_mouse_move(point(px(320.), px(310.)), None, Modifiers::default());
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.background_executor().advance_clock(Duration::from_millis(300));
         // It comes in by the clock of the test.
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
-            cx.executor().advance_clock(Duration::from_millis(400));
+            cx.run_until_parked_with_frame();
+            cx.background_executor().advance_clock(Duration::from_millis(400));
         }
         cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let card = cx.debug_bounds("peek-card").expect("open");
         assert_eq!(cx.debug_bounds("peek-card-ground"), Some(card));
     }

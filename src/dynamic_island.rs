@@ -150,7 +150,7 @@ fn brand_image(svg: &str, color: Hsla) -> Arc<Image> {
         "{color}",
         &format!("#{:02x}{:02x}{:02x}", hex(color.r), hex(color.g), hex(color.b)),
     );
-    Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
+    Arc::new(Image::from_bytes(ImageFormat::SVG, svg.into_bytes()))
 }
 
 /// A link of the share row of a [`DynamicIsland`].

@@ -111,7 +111,7 @@ impl MenuIcon {
             hex(color.b),
             self.path()
         );
-        Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
+        Arc::new(Image::from_bytes(ImageFormat::SVG, svg.into_bytes()))
     }
 }
 

@@ -1595,7 +1595,7 @@ mod tests {
 
         for focusable in [true, false] {
             let toggled = std::rc::Rc::new(std::cell::Cell::new(0));
-            let (_, cx) = cx.add_window_view({
+            let (_, mut cx) = cx.add_window_view({
                 let toggled = toggled.clone();
                 move |_, _| crate::focus::Holder {
                     draw: std::rc::Rc::new(move || {
@@ -1611,7 +1611,8 @@ mod tests {
                     keys: Default::default(),
                 }
             });
-            cx.run_until_parked();
+            let cx = &mut cx;
+            cx.run_until_parked_with_frame();
             // Down the middle until the press lands on the item's row.
             let mut y = 40.;
             while toggled.get() == 0 && y < 300. {

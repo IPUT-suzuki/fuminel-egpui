@@ -553,6 +553,7 @@ pub mod frames {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestBackgroundExecutorExt as _;
     use web_time::{Duration, Instant};
 
     use gpui::{
@@ -624,7 +625,8 @@ mod tests {
     #[test]
     fn under_the_pointer_and_away_its_view_is_drawn_again_while_the_colors_move_and_then_no_more() {
         let mut app = TestAppContext::single();
-        let (view, cx) = app.add_window_view(|_, _| Row);
+        let (view, mut cx) = app.add_window_view(|_, _| Row);
+        let cx = &mut cx;
         let view = view.entity_id();
         assert_eq!(frames::times(view), 0, "at rest, it asks for no frames");
         let row = cx.debug_bounds("row").expect("drawn");
@@ -636,7 +638,7 @@ mod tests {
             let before = frames::times(view);
             cx.simulate_mouse_move(at, None, Modifiers::none());
             // The window draws the frame the move asked for.
-            cx.update(|_, _| {});
+            cx.run_frame();
             assert!(
                 frames::times(view) > before,
                 "the pointer coming or going sets its colors moving"
@@ -644,11 +646,13 @@ mod tests {
             // As the window draws the frames asked for at 60 hertz, until the colors are where they go and on.
             let frame = Duration::from_secs(1) / 60;
             for _ in 0..12 {
-                cx.executor().advance_clock(frame);
+                cx.background_executor().advance_clock(frame);
                 cx.update(|_, cx| cx.notify(view));
+                cx.run_frame();
             }
             let still = frames::times(view);
             cx.update(|_, cx| cx.notify(view));
+            cx.run_frame();
             assert_eq!(frames::times(view), still, "at rest again, it asks for no more");
             assert_eq!(still - before, 9, "frames over tailwind's 150ms");
         }
@@ -685,7 +689,8 @@ mod tests {
                 let along = along.clone();
                 move |_: &mut Window, _: &mut Context<Tile>| Tile { millis, along }
             };
-            let (view, cx) = app.add_window_view(tile);
+            let (view, mut cx) = app.add_window_view(tile);
+            let cx = &mut cx;
             assert_eq!(along.get(), 0., "at rest");
             let bounds = cx.debug_bounds("tile").expect("drawn");
             for (at, to) in [
@@ -693,10 +698,11 @@ mod tests {
                 (bounds.bottom_right() + gpui::point(gpui::px(20.), gpui::px(20.)), 0.),
             ] {
                 cx.simulate_mouse_move(at, None, Modifiers::none());
-                cx.update(|_, _| {});
+                cx.run_frame();
                 let after = |ms: u64, cx: &mut VisualTestContext| {
-                    cx.executor().advance_clock(Duration::from_millis(ms));
+                    cx.background_executor().advance_clock(Duration::from_millis(ms));
                     cx.update(|_, cx| cx.notify(view.entity_id()));
+                    cx.run_frame();
                 };
                 after(60, cx);
                 let part = Tween::TAILWIND.easing.apply(60. / millis as f32);
@@ -773,14 +779,15 @@ mod tests {
     /// Draws the frame asked for, and the one after it, which runs what waits for a frame drawn.
     fn settle(cx: &mut VisualTestContext) {
         for _ in 0..3 {
-            cx.run_until_parked();
-            cx.update(|_, _| {});
+            cx.run_until_parked_with_frame();
+            cx.run_frame();
         }
     }
 
     #[gpui::test]
     fn what_lights_under_the_pointer_stays_lit_as_keys_are_pressed_until_it_moves_away(app: &mut TestAppContext) {
-        let (view, cx) = app.add_window_view(|_, _| Keys { away: false });
+        let (view, mut cx) = app.add_window_view(|_, _| Keys { away: false });
+        let cx = &mut cx;
         assert_eq!((width(cx, "box"), width(cx, "member")), (px(80.), px(10.)), "at rest");
 
         let over = cx.debug_bounds("box").expect("drawn").center();
@@ -826,7 +833,8 @@ mod tests {
 
     #[gpui::test]
     fn nothing_lights_at_once_while_something_is_dragged_as_with_gpui_s_hover(app: &mut TestAppContext) {
-        let (_, cx) = app.add_window_view(|_, _| Keys { away: false });
+        let (_, mut cx) = app.add_window_view(|_, _| Keys { away: false });
+        let cx = &mut cx;
         let handle = cx.debug_bounds("handle").expect("drawn").center();
         let over = cx.debug_bounds("box").expect("drawn").center();
         cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::none());

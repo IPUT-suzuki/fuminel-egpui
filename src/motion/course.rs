@@ -438,6 +438,7 @@ impl<E: IntoElement + 'static, const N: usize> Element for Transitioned<E, N> {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestBackgroundExecutorExt as _;
     use std::cell::Cell;
     use std::rc::Rc;
     use std::time::Duration;
@@ -612,25 +613,26 @@ mod tests {
 
         let to = Rc::new(Cell::new(0.));
         let drawn = Rc::new(Cell::new(-1.));
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let (to, drawn) = (to.clone(), drawn.clone());
             move |_, _| Probe { to, drawn }
         });
+        let cx = &mut cx;
         let draw = |cx: &mut gpui::VisualTestContext| {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         };
         draw(cx);
         assert_eq!(drawn.get(), 0.);
         to.set(1.);
         draw(cx);
         assert_eq!(drawn.get(), 0., "set off, and nothing has gone by on the test's clock");
-        cx.executor().advance_clock(Duration::from_millis(75));
+        cx.background_executor().advance_clock(Duration::from_millis(75));
         draw(cx);
         let halfway = Easing::TAILWIND.apply(0.5);
         assert!((drawn.get() - halfway).abs() < 1e-3, "{}", drawn.get());
-        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.background_executor().advance_clock(Duration::from_secs(1));
         draw(cx);
         assert_eq!(drawn.get(), 1.);
     }

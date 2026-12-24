@@ -42,9 +42,9 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use gpui::{
-    App, AvailableSpace, Bounds, Div, Element, ElementId, FontFeatures, FontId, GlobalElementId, GlyphId, Hsla,
-    InspectorElementId, LayoutId, ParentElement, Pixels, Point, SharedString, Size, Styled, TextAlign, TextRun, Window,
-    div, point, px, size,
+    App, AvailableSpace, Bounds, Div, Element, ElementId, FontFeatureTag, FontFeatures, FontId, GlobalElementId,
+    GlyphId, Hsla, InspectorElementId, LayoutId, ParentElement, Pixels, Point, SharedString, Size, Styled, TextAlign,
+    TextRun, Window, div, point, px, size,
 };
 
 /* ------------------------------ letter spacing ------------------------------ */
@@ -528,16 +528,21 @@ fn char_index_at(char_bytes: &[usize], index: usize) -> usize {
     char_bytes.partition_point(|&byte| byte <= index).saturating_sub(1)
 }
 
+/// Common ligatures.
+const LIGA: FontFeatureTag = FontFeatureTag::expect_valid(*b"liga");
+/// Contextual ligatures.
+const CLIG: FontFeatureTag = FontFeatureTag::expect_valid(*b"clig");
+
 /// `features` with the common ligatures (`liga`, `clig`) turned off, unless they are set: Chrome turns them off where
 /// the letter spacing is not 0.
 fn without_common_ligatures(features: &FontFeatures) -> FontFeatures {
     let mut list = features.tag_value_list().to_vec();
-    for tag in ["liga", "clig"] {
-        if !list.iter().any(|(set, _)| set == tag) {
-            list.push((tag.into(), 0));
+    for tag in [LIGA, CLIG] {
+        if !list.iter().any(|(set, _)| *set == tag) {
+            list.push((tag, 0));
         }
     }
-    FontFeatures(Arc::new(list))
+    FontFeatures::new(list)
 }
 
 /* --------------------------------- baselines -------------------------------- */
@@ -581,12 +586,10 @@ mod tests {
 
     #[test]
     fn ligatures_are_turned_off_unless_set() {
-        let set = FontFeatures(Arc::new(vec![("tnum".into(), 1), ("liga".into(), 1)]));
+        const TNUM: FontFeatureTag = FontFeatureTag::expect_valid(*b"tnum");
+        let set = FontFeatures::new([(TNUM, 1), (LIGA, 1)]);
         let features = without_common_ligatures(&set);
-        assert_eq!(
-            features.tag_value_list(),
-            &[("tnum".into(), 1), ("liga".into(), 1), ("clig".into(), 0)]
-        );
+        assert_eq!(features.tag_value_list(), &[(TNUM, 1), (LIGA, 1), (CLIG, 0)]);
     }
 
     // Where the lines break and where "…" comes are worked out by hand: easy to break unseen.

@@ -537,7 +537,7 @@ mod tests {
     fn the_callers_ring_is_given_its_state_while_the_ring_is_in(cx: &mut gpui::TestAppContext) {
         let states: Rc<RefCell<Vec<PromptRingState>>> = Default::default();
         let on = Rc::new(std::cell::Cell::new(false));
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let (states, on) = (states.clone(), on.clone());
             move |_, _| Holder {
                 draw: Rc::new(move || {
@@ -557,16 +557,18 @@ mod tests {
                 keys: Default::default(),
             }
         });
+        let cx = &mut cx;
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         assert!(states.borrow().is_empty(), "the ring is out");
         on.set(true);
         for _ in 0..6 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
-            cx.executor().advance_clock(std::time::Duration::from_millis(60));
+            cx.run_until_parked_with_frame();
+            cx.background_executor()
+                .advance_clock(std::time::Duration::from_millis(60));
         }
         let states = states.borrow();
         let last = states.last().expect("the ring is asked for");

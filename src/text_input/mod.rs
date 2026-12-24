@@ -987,14 +987,17 @@ impl TextInput {
                 if !self.masked()
                     && let Some(text) = self.buffer.selected_text()
                 {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(text.to_owned()),
+                    );
                 }
             }
             "x" if secondary => {
                 if !self.masked()
                     && let Some(text) = self.buffer.cut()
                 {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string(text));
                 }
             }
             "v" if secondary && self.paste_to_owner => {
@@ -1005,7 +1008,10 @@ impl TextInput {
             "v" if secondary => {
                 // A browser gives no clipboard here. Left alone, the key makes it paste through the platform's input
                 // handler instead.
-                let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+                let Some(text) = cx
+                    .read_clipboard(gpui::ClipboardKind::Standard)
+                    .and_then(|item| item.text())
+                else {
                     return;
                 };
                 self.buffer.insert(&text);

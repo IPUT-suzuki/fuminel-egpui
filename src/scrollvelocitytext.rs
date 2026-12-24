@@ -14,8 +14,8 @@
 use web_time::Instant;
 
 use gpui::{
-    App, DefiniteLength, ElementId, IntoElement, ParentElement, Refineable, RenderOnce, ScrollDelta, ScrollEvent,
-    ScrollHandle, SharedString, StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder, relative,
+    App, DefiniteLength, ElementId, IntoElement, ParentElement, Refineable, RenderOnce, ScrollEvent, ScrollHandle,
+    SharedString, StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder, relative,
 };
 
 use crate::text::TrackedText;
@@ -235,10 +235,7 @@ impl RenderOnce for ScrollVelocityText {
                     if !phase.bubble() {
                         return;
                     }
-                    let dy = match event.delta {
-                        ScrollDelta::Pixels(delta) => -f32::from(delta.y),
-                        ScrollDelta::Lines(delta) => -delta.y * f32::from(window.line_height()),
-                    };
+                    let dy = -f32::from(event.delta.pixel_delta(window.line_height(), window.viewport_size()).y);
                     state.update(cx, |progress, cx| {
                         progress.scroll(dy, distance, intensity);
                         cx.notify();

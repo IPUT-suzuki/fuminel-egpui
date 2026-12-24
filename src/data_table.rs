@@ -3087,7 +3087,7 @@ mod tests {
             Note(2, "a long note that wraps ".repeat(12)),
             Note(3, "short".into()),
         ];
-        let (_, cx) = cx.add_window_view(move |window, cx| {
+        let (_, mut cx) = cx.add_window_view(move |window, cx| {
             DataTable::new("notes", notes, [DataTableColumn::new("text", "Text")], window, cx)
                 .selectable(false)
                 .searchable(false)
@@ -3095,9 +3095,10 @@ mod tests {
                 .density(Density::Compact)
                 .wrap_rows()
         });
+        let cx = &mut cx;
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         let [short, long, after] = ["data-table-row-n1", "data-table-row-n2", "data-table-row-n3"]
             .map(|row| cx.debug_bounds(row).expect("drawn"));

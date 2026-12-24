@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement,
-    RenderOnce, Result, SharedString, Styled, Subscription, Task, Window, div, percentage, prelude::*, px, relative,
-    rgb, size,
+    RenderOnce, Result, SharedString, Styled, Subscription, Task, Window, div, prelude::*, px, relative, rgb, size,
+    turns,
 };
 
 use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline_with_border};
@@ -561,7 +561,7 @@ fn tray(
                         .with_animation(
                             "spin",
                             Animation::new(Duration::from_secs(1)).repeat(),
-                            |icon, delta| icon.rotate(percentage(delta)),
+                            |icon, delta| icon.rotate(turns(delta)),
                         )
                         .into_any_element(),
                 )

@@ -648,7 +648,7 @@ mod tests {
 
     /// A box 100px high over 1000px of content, with its scrollbar along x 94 to 100: the thumb is 10px long, and
     /// stands a tenth as far down as the content is scrolled.
-    fn scrolling_box(cx: &mut gpui::TestAppContext) -> (ScrollHandle, &mut gpui::VisualTestContext) {
+    fn scrolling_box(cx: &mut gpui::TestAppContext) -> (ScrollHandle, gpui::VisualTestContext) {
         scrolling_box_with(cx, |bar| bar)
     }
 
@@ -656,9 +656,9 @@ mod tests {
     fn scrolling_box_with(
         cx: &mut gpui::TestAppContext,
         edit: fn(Scrollbar) -> Scrollbar,
-    ) -> (ScrollHandle, &mut gpui::VisualTestContext) {
+    ) -> (ScrollHandle, gpui::VisualTestContext) {
         let scroll = ScrollHandle::new();
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let scroll = scroll.clone();
             move |_, _| crate::focus::Holder {
                 draw: std::rc::Rc::new(move || {
@@ -679,19 +679,19 @@ mod tests {
                 keys: Default::default(),
             }
         });
-        redraw(cx);
+        redraw(&mut cx);
         (scroll, cx)
     }
 
     fn redraw(cx: &mut gpui::VisualTestContext) {
         for _ in 0..2 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
     }
 
     fn wait(cx: &mut gpui::VisualTestContext, millis: u64) {
-        cx.executor().advance_clock(Duration::from_millis(millis));
+        cx.background_executor().advance_clock(Duration::from_millis(millis));
         redraw(cx);
     }
 
@@ -703,7 +703,8 @@ mod tests {
     fn a_held_track_pages_on_until_the_thumb_is_under_the_pointer(cx: &mut gpui::TestAppContext) {
         use gpui::Modifiers;
 
-        let (scroll, cx) = scrolling_box(cx);
+        let (scroll, mut cx) = scrolling_box(cx);
+        let cx = &mut cx;
         let at = point(px(97.), px(50.));
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
         redraw(cx);
@@ -733,7 +734,8 @@ mod tests {
     fn a_released_track_stops_paging(cx: &mut gpui::TestAppContext) {
         use gpui::Modifiers;
 
-        let (scroll, cx) = scrolling_box(cx);
+        let (scroll, mut cx) = scrolling_box(cx);
+        let cx = &mut cx;
         let at = point(px(97.), px(90.));
         // Released before the next frame.
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
@@ -747,7 +749,8 @@ mod tests {
     fn shift_or_the_middle_button_brings_the_thumb_to_the_pointer(cx: &mut gpui::TestAppContext) {
         use gpui::Modifiers;
 
-        let (scroll, cx) = scrolling_box(cx);
+        let (scroll, mut cx) = scrolling_box(cx);
+        let cx = &mut cx;
         for (button, modifiers) in [
             (MouseButton::Left, Modifiers::shift()),
             (MouseButton::Middle, Modifiers::default()),
@@ -777,7 +780,8 @@ mod tests {
     fn a_page_moves_over_its_time_when_asked(cx: &mut gpui::TestAppContext) {
         use gpui::Modifiers;
 
-        let (scroll, cx) = scrolling_box_with(cx, |bar| bar.page_motion(|_| Tween::new(0.1, Easing::Linear)));
+        let (scroll, mut cx) = scrolling_box_with(cx, |bar| bar.page_motion(|_| Tween::new(0.1, Easing::Linear)));
+        let cx = &mut cx;
         let at = point(px(97.), px(90.));
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());

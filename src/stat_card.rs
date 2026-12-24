@@ -972,7 +972,7 @@ mod tests {
         use gpui::ParentElement;
 
         let keys = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let keys = keys.clone();
             move |_, _| crate::focus::Holder {
                 draw: std::rc::Rc::new(|| {
@@ -982,9 +982,10 @@ mod tests {
                 keys,
             }
         });
-        cx.run_until_parked();
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
         cx.update(|window, cx| window.focus_next(cx));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
 
         cx.simulate_keystrokes("alt-left");
         assert_eq!(keys.borrow().clone(), vec!["alt-left".to_string()]);
@@ -999,7 +1000,7 @@ mod tests {
 
         for keep in [false, true] {
             let shown = std::rc::Rc::new(std::cell::Cell::new(0.));
-            let (_, cx) = cx.add_window_view({
+            let (_, mut cx) = cx.add_window_view({
                 let shown = shown.clone();
                 move |_, _| crate::focus::Holder {
                     draw: std::rc::Rc::new(move || {
@@ -1017,12 +1018,14 @@ mod tests {
                     keys: Default::default(),
                 }
             });
+            let cx = &mut cx;
             let redraw = |cx: &mut gpui::VisualTestContext| {
                 for _ in 0..2 {
                     // The number goes to its value by the clock of the test.
-                    cx.executor().advance_clock(std::time::Duration::from_millis(250));
+                    cx.background_executor()
+                        .advance_clock(std::time::Duration::from_millis(250));
                     cx.update(|window, _| window.refresh());
-                    cx.run_until_parked();
+                    cx.run_until_parked_with_frame();
                 }
             };
             // Off the card: GPUI takes a key pressed with the pointer over it as the pointer leaving.

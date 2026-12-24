@@ -343,7 +343,7 @@ impl CodeSnippetDeck {
     }
 
     fn copy(&mut self, code: String, window: &mut Window, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(code));
+        cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string(code));
         self.copied = true;
         self.copied_reset = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;

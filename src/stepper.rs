@@ -813,7 +813,7 @@ mod tests {
 
         for focusable in [true, false] {
             let toggled = std::rc::Rc::new(std::cell::Cell::new(0));
-            let (_, cx) = cx.add_window_view({
+            let (_, mut cx) = cx.add_window_view({
                 let toggled = toggled.clone();
                 move |_, _| crate::focus::Holder {
                     draw: std::rc::Rc::new(move || {
@@ -828,7 +828,8 @@ mod tests {
                     keys: Default::default(),
                 }
             });
-            cx.run_until_parked();
+            let cx = &mut cx;
+            cx.run_until_parked_with_frame();
             cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
             assert_eq!(toggled.get(), 1);
             assert_eq!(cx.update(|window, cx| window.focused(cx).is_some()), focusable);

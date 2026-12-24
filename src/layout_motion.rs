@@ -168,6 +168,7 @@ impl Element for LayoutMotion {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestBackgroundExecutorExt as _;
     use std::cell::Cell;
     use std::rc::Rc;
     use std::time::Duration;
@@ -280,7 +281,7 @@ mod tests {
     fn a_row_laid_out_elsewhere_moves_from_where_it_was_as_the_clock_of_a_test_moves(cx: &mut TestAppContext) {
         for animated in [true, false] {
             let (shift, generation) = (Rc::new(Cell::new(0.)), Rc::new(Cell::new(0)));
-            let (view, cx) = cx.add_window_view({
+            let (view, mut cx) = cx.add_window_view({
                 let (shift, generation) = (shift.clone(), generation.clone());
                 move |_, _| List {
                     shift,
@@ -288,12 +289,13 @@ mod tests {
                     animated,
                 }
             });
+            let cx = &mut cx;
             let top = |cx: &mut VisualTestContext| f32::from(cx.debug_bounds("row").expect("drawn").origin.y);
             let draw = |cx: &mut VisualTestContext| {
                 cx.update(|_, cx| cx.notify(view.entity_id()));
-                cx.run_until_parked();
+                cx.run_until_parked_with_frame();
                 cx.update(|window, _| window.refresh());
-                cx.run_until_parked();
+                cx.run_until_parked_with_frame();
             };
             draw(cx);
             let first = top(cx);
@@ -306,11 +308,11 @@ mod tests {
                     "drawn where it was: {} for {first}",
                     top(cx)
                 );
-                cx.executor().advance_clock(Duration::from_millis(200));
+                cx.background_executor().advance_clock(Duration::from_millis(200));
                 draw(cx);
                 let (mid, ends) = (top(cx), first + 100.);
                 assert!(mid > first + 1. && mid < ends - 1., "on its way: {mid}");
-                cx.executor().advance_clock(Duration::from_secs(5));
+                cx.background_executor().advance_clock(Duration::from_secs(5));
                 draw(cx);
                 assert!((top(cx) - ends).abs() < 1e-3, "there: {}", top(cx));
             } else {

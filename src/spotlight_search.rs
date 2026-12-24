@@ -1560,7 +1560,7 @@ mod tests {
     #[gpui::test]
     fn a_click_on_the_view_s_row_picks_it_and_one_on_its_button_closes(cx: &mut gpui::TestAppContext) {
         let ran = Rc::new(std::cell::RefCell::new(Vec::new()));
-        let (search, cx) = cx.add_window_view({
+        let (search, mut cx) = cx.add_window_view({
             let ran = ran.clone();
             move |window, cx| {
                 let (picked, closed) = (ran.clone(), ran.clone());
@@ -1570,9 +1570,10 @@ mod tests {
                     .on_close(move |_, _| closed.borrow_mut().push("closed".into()))
             }
         });
+        let cx = &mut cx;
         for at in ["spotlight-search-highlight", "spotlight-search-close"] {
             cx.update(|window, cx| search.update(cx, |search, cx| search.set_open(true, window, cx)));
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             let center = cx.debug_bounds(at).expect("drawn").center();
             cx.simulate_click(center, gpui::Modifiers::none());
             assert!(!search.read_with(cx, |search, _| search.is_open()));
@@ -1595,7 +1596,7 @@ mod tests {
         let picked = Rc::new(Cell::new(0));
         let glides = Rc::new(Cell::new(true));
         let ran = Rc::new(std::cell::RefCell::new(Vec::new()));
-        let (holder, cx) = cx.add_window_view({
+        let (holder, mut cx) = cx.add_window_view({
             let (picked, glides, ran) = (picked.clone(), glides.clone(), ran.clone());
             move |_, _| crate::focus::Holder {
                 draw: Rc::new(move || {
@@ -1623,10 +1624,11 @@ mod tests {
                 keys: Default::default(),
             }
         });
-        cx.run_until_parked();
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
         let redraw = |cx: &mut gpui::VisualTestContext| {
             holder.update(cx, |_, cx| cx.notify());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         };
         let row = |cx: &mut gpui::VisualTestContext, at: &'static str| cx.debug_bounds(at).expect("a row");
         let highlight =
@@ -1636,11 +1638,11 @@ mod tests {
         assert_eq!(highlight(cx), a);
         picked.set(2);
         redraw(cx);
-        cx.executor().advance_clock(Duration::from_millis(60));
+        cx.background_executor().advance_clock(Duration::from_millis(60));
         redraw(cx);
         let top = highlight(cx).top();
         assert!(a.top() < top && top < c.top(), "on its way: {top:?}");
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.background_executor().advance_clock(Duration::from_secs(2));
         redraw(cx);
         assert_eq!(highlight(cx), c);
 

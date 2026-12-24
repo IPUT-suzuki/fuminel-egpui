@@ -318,7 +318,10 @@ impl CommandMenu {
                     handler(Some(topic), window, cx);
                 }
             }
-            Action::CopyCli => cx.write_to_clipboard(ClipboardItem::new_string(CLI_ADD_COMMAND.to_owned())),
+            Action::CopyCli => cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(CLI_ADD_COMMAND.to_owned()),
+            ),
             Action::Github => cx.open_url(GITHUB_URL),
         }
         self.close(window, cx);

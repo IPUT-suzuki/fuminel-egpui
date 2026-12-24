@@ -590,7 +590,10 @@ impl ActivityFeed {
     }
 
     fn copy(&mut self, text: SharedString, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(text.to_string()),
+        );
         self.copied = Some(text);
         cx.notify();
         // Each copy clears what is shown as copied 2 seconds later, whatever was copied since.

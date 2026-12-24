@@ -638,7 +638,10 @@ impl RenderOnce for MetricHUD {
                                 })
                                 .children(chart::focus_outlines(copy_visible, px(0.), None, 1., &theme))
                                 .on_click(move |_, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
+                                    cx.write_clipboard(
+                                        gpui::ClipboardKind::Standard,
+                                        ClipboardItem::new_string(copy_text.clone()),
+                                    );
                                     copy_state.update(cx, |s, cx| {
                                         s.copied = Some(copy_id.clone());
                                         cx.notify();

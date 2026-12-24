@@ -637,22 +637,19 @@ mod tests {
     }
 
     /// A window with the item `make` makes, 400px wide, at 40px from the top left.
-    fn item_window(
-        cx: &mut TestAppContext,
-        make: impl Fn() -> SmoothAccordionItem + 'static,
-    ) -> &mut VisualTestContext {
+    fn item_window(cx: &mut TestAppContext, make: impl Fn() -> SmoothAccordionItem + 'static) -> VisualTestContext {
         let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
             draw: Rc::new(move || div().p_10().child(div().w(px(400.)).child(make())).into_any_element()),
             keys: Default::default(),
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx
     }
 
     fn drawn(cx: &mut VisualTestContext) {
         for _ in 0..2 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
     }
 
@@ -661,7 +658,7 @@ mod tests {
     fn an_item_of_its_own_opens_under_its_title_framed_or_bare(cx: &mut TestAppContext) {
         for (bare, closed, open) in [(false, 2. + 52., 54. + 4. + 100. + 16.), (true, 28., 28. + 4. + 100.)] {
             for is_open in [false, true] {
-                let cx = item_window(cx, move || {
+                let mut cx = item_window(cx, move || {
                     SmoothAccordionItem::new("item", "title", div().h(px(100.)).debug_selector(|| "content".into()))
                         .open(is_open)
                         .bare(bare)
@@ -671,6 +668,7 @@ mod tests {
                             s.button = Some("button".into());
                         })
                 });
+                let cx = &mut cx;
                 drawn(cx);
                 let root = cx.debug_bounds("root").expect("drawn");
                 let height = if is_open { open } else { closed };
@@ -691,7 +689,7 @@ mod tests {
     #[gpui::test]
     fn a_click_on_the_title_tells_the_parent_and_does_not_open_the_item(cx: &mut TestAppContext) {
         let toggled = Rc::new(Cell::new(0));
-        let cx = item_window(cx, {
+        let mut cx = item_window(cx, {
             let toggled = toggled.clone();
             move || {
                 let toggled = toggled.clone();
@@ -701,6 +699,7 @@ mod tests {
                     .selectors(|s| s.button = Some("button".into()))
             }
         });
+        let cx = &mut cx;
         let button = cx.debug_bounds("button").expect("drawn");
         cx.simulate_click(button.center(), Modifiers::none());
         drawn(cx);
@@ -713,7 +712,7 @@ mod tests {
     fn the_title_takes_the_focus_handle_it_is_given_unless_it_may_not_be_focused(cx: &mut TestAppContext) {
         for focusable in [true, false] {
             let handle = cx.update(|cx| cx.focus_handle());
-            let cx = item_window(cx, {
+            let mut cx = item_window(cx, {
                 let handle = handle.clone();
                 move || {
                     SmoothAccordionItem::new("item", "title", "body")
@@ -722,6 +721,7 @@ mod tests {
                         .selectors(|s| s.button = Some("button".into()))
                 }
             });
+            let cx = &mut cx;
             let at = cx.debug_bounds("button").expect("drawn").center();
             cx.simulate_click(at, Modifiers::none());
             assert_eq!(cx.update(|window, _| handle.is_focused(window)), focusable);
@@ -733,7 +733,7 @@ mod tests {
     #[gpui::test]
     fn an_item_that_is_not_animated_opens_at_once(cx: &mut TestAppContext) {
         let open = Rc::new(Cell::new(false));
-        let (_, window) = cx.add_window_view({
+        let (_, mut window) = cx.add_window_view({
             let open = open.clone();
             move |_, _| crate::focus::Holder {
                 draw: Rc::new(move || {
@@ -747,7 +747,8 @@ mod tests {
                 keys: Default::default(),
             }
         });
-        window.run_until_parked();
+        let window = &mut window;
+        window.run_until_parked_with_frame();
         drawn(window);
         let closed = window.debug_bounds("root").expect("drawn").size.height;
         open.set(true);

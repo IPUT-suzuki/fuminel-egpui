@@ -727,7 +727,7 @@ impl Chat {
     }
 
     fn copy(&mut self, name: String, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string(text));
         let key = name.clone();
         let reset = cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;

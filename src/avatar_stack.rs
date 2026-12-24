@@ -993,6 +993,7 @@ fn tooltip_arrow(k: f32, ground: Hsla, border: Hsla) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestBackgroundExecutorExt as _;
     use std::{cell::RefCell, rc::Rc};
 
     use gpui::{Modifiers, div, point, prelude::*, px};
@@ -1050,7 +1051,7 @@ mod tests {
     // The circle's center from frame to frame of its lift, in a stack that is not on a whole pixel.
     #[gpui::test]
     fn a_lifting_circle_keeps_its_center(cx: &mut gpui::TestAppContext) {
-        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+        let (_, mut cx) = cx.add_window_view(|_, _| crate::focus::Holder {
             draw: Rc::new(|| {
                 div()
                     .pl(px(10.3))
@@ -1065,10 +1066,11 @@ mod tests {
             }),
             keys: Default::default(),
         });
+        let cx = &mut cx;
         let draw = |cx: &mut gpui::VisualTestContext| {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         };
         let circle = |cx: &mut gpui::VisualTestContext| {
             let quads = cx.update(|window, _| window.painted_quads());
@@ -1089,7 +1091,8 @@ mod tests {
         cx.simulate_mouse_move(at, None, Modifiers::none());
         let mut sizes = Vec::new();
         for _ in 0..40 {
-            cx.executor().advance_clock(std::time::Duration::from_millis(8));
+            cx.background_executor()
+                .advance_clock(std::time::Duration::from_millis(8));
             draw(cx);
             let (width, height, center) = circle(cx);
             assert_eq!(width, height);
@@ -1133,7 +1136,7 @@ mod tests {
     #[gpui::test]
     fn the_wheel_over_a_circle_scrolls_what_the_stack_is_in(cx: &mut gpui::TestAppContext) {
         let scroll = gpui::ScrollHandle::new();
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let scroll = scroll.clone();
             move |_, _| crate::focus::Holder {
                 draw: Rc::new(move || {
@@ -1149,7 +1152,8 @@ mod tests {
                 keys: Default::default(),
             }
         });
-        cx.run_until_parked();
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
         let at = cx.debug_bounds("avatar-stack-item-a").expect("the circle").center();
         cx.simulate_event(gpui::ScrollEvent {
             position: at,
@@ -1163,7 +1167,7 @@ mod tests {
     // the color of its text, which is how the color is read here.
     #[gpui::test]
     fn the_text_of_the_more_under_the_pointer_takes_the_hover_color(cx: &mut gpui::TestAppContext) {
-        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+        let (_, mut cx) = cx.add_window_view(|_, _| crate::focus::Holder {
             draw: Rc::new(|| {
                 let stack = |id: &'static str| {
                     AvatarStack::new(id, ["a", "b"].map(AvatarStackItem::new))
@@ -1175,11 +1179,12 @@ mod tests {
             }),
             keys: Default::default(),
         });
-        cx.run_until_parked();
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
         // The selector names the one painted last, the lower of the two.
         let lower = cx.debug_bounds("avatar-stack-more").expect("the +N circle");
         cx.simulate_mouse_move(lower.center(), None, Modifiers::none());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let mut lines = cx.update(|window, _| window.painted_underlines());
         lines.sort_by(|a, b| a.bounds.origin.y.0.total_cmp(&b.bounds.origin.y.0));
         assert_eq!(
@@ -1193,7 +1198,7 @@ mod tests {
     #[gpui::test]
     fn a_press_tells_which_circle_and_the_app_wraps_the_more(cx: &mut gpui::TestAppContext) {
         let pressed = Rc::new(RefCell::new(Vec::new()));
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let pressed = pressed.clone();
             move |_, _| crate::focus::Holder {
                 draw: Rc::new(move || {
@@ -1217,7 +1222,8 @@ mod tests {
                 keys: Default::default(),
             }
         });
-        cx.run_until_parked();
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
         let a = cx.debug_bounds("avatar-stack-item-a").expect("the first circle");
         let b = cx.debug_bounds("avatar-stack-item-b").expect("the second circle");
         assert_eq!(b.left() - a.left(), px(24.));

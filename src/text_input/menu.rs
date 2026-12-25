@@ -1,18 +1,18 @@
-//! The menu the right button opens on a field in a box ([`super::InputFrame`]).
+//! The menu the right button opens on a field in a box ([`super::InputFrame`]), and on the fields an app draws itself.
 
 use gpui::{
-    AnyElement, App, ClipboardItem, ClipboardKind, Context, EntityInputHandler, FontWeight, Global, MouseDownEvent,
-    SharedString, Window, div, prelude::*, relative,
+    AnyElement, App, ClipboardItem, ClipboardKind, Context, EntityInputHandler, Font, FontWeight, Global,
+    MouseDownEvent, Pixels, Point, SharedString, Window, div, prelude::*, relative,
 };
 
 use super::TextInput;
 use crate::icon::{Icon, IconName};
 use crate::popup_menu::{PopupMenu, PopupMenuItem};
 
-/// The names of the actions in the menu of every [`TextInput`]. Set one as GPUI's global (`cx.set_global(labels)`) to
-/// use it; the default is English.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TextMenuLabels {
+/// How the menu of every text field is worded and drawn. Set one as GPUI's global (`cx.set_global(menu)`) to use it; the
+/// default is English.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextMenu {
     /// Takes the selected text out to the clipboard.
     pub cut: SharedString,
     /// Copies the selected text to the clipboard.
@@ -21,26 +21,74 @@ pub struct TextMenuLabels {
     pub paste: SharedString,
     /// Selects all the text.
     pub select_all: SharedString,
+    /// The font of the names. Without one, it is that of what the field is in.
+    pub font: Option<Font>,
 }
 
-impl Default for TextMenuLabels {
+impl Default for TextMenu {
     fn default() -> Self {
         Self {
             cut: "Cut".into(),
             copy: "Copy".into(),
             paste: "Paste".into(),
             select_all: "Select all".into(),
+            font: None,
         }
     }
 }
 
-impl Global for TextMenuLabels {}
+impl Global for TextMenu {}
 
-type Action = fn(&mut TextInput, &mut Window, &mut Context<TextInput>);
+/// An action of the menu of a text field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextMenuAction {
+    /// Take the selected text out to the clipboard.
+    Cut,
+    /// Copy the selected text to the clipboard.
+    Copy,
+    /// Put in the text on the clipboard.
+    Paste,
+    /// Select all the text.
+    SelectAll,
+}
+
+/// The menu of a text field, open at `position`: that of [`TextInput`], for a field an app draws itself. The actions
+/// that `enabled` refuses are dim. `on_close` comes before `on_select`, as in [`PopupMenu`].
+pub fn text_menu(
+    position: Point<Pixels>,
+    enabled: impl Fn(TextMenuAction) -> bool,
+    on_select: impl Fn(TextMenuAction, &mut Window, &mut App) + Clone + 'static,
+    on_close: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    let look = cx.try_global::<TextMenu>().cloned().unwrap_or_default();
+    let items = [
+        (TextMenuAction::Cut, look.cut, IconName::Scissors),
+        (TextMenuAction::Copy, look.copy, IconName::Copy),
+        (TextMenuAction::Paste, look.paste, IconName::ClipboardPaste),
+        (TextMenuAction::SelectAll, look.select_all, IconName::TextSelect),
+    ];
+    let items = items.map(|(action, label, icon)| {
+        let on_select = on_select.clone();
+        PopupMenuItem::new(label)
+            .icon(Icon::new(icon))
+            .disabled(!enabled(action))
+            .on_select(move |window, cx| on_select(action, window, cx))
+    });
+    // The menu looks the same whatever the field's text looks like.
+    div()
+        .absolute()
+        .when_some(look.font, |menu, font| menu.font(font))
+        .font_weight(FontWeight::NORMAL)
+        .line_height(relative(1.5))
+        .child(PopupMenu::new("text-menu", position).items(items).on_close(on_close))
+        .into_any_element()
+}
 
 impl TextInput {
     /// Opens the menu where the right button went down. The cursor goes there too, unless that is on the selection.
-    pub(crate) fn open_menu(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    /// [`super::InputFrame::input_frame`] calls it; call it from the right button of a larger area that is not one.
+    pub fn open_menu(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.disabled {
             return;
         }
@@ -64,60 +112,43 @@ impl TextInput {
 
     pub(super) fn render_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let position = self.menu?;
-        let labels = cx.try_global::<TextMenuLabels>().cloned().unwrap_or_default();
         let selected = !self.masked() && self.buffer.selected_text().is_some();
-        let writable = !self.read_only;
-        let item = |label: SharedString, icon: IconName, enabled: bool, action: Action| {
-            let this = cx.weak_entity();
-            PopupMenuItem::new(label)
-                .icon(Icon::new(icon))
-                .disabled(!enabled)
-                .on_select(move |window, cx| {
-                    this.update(cx, |this, cx| action(this, window, cx)).ok();
-                })
+        let enabled = |action| match action {
+            TextMenuAction::Cut => selected && !self.read_only,
+            TextMenuAction::Copy => selected,
+            TextMenuAction::Paste => !self.read_only,
+            TextMenuAction::SelectAll => !self.buffer.text().is_empty(),
         };
-        let menu = PopupMenu::new("text-menu", position)
-            .item(item(labels.cut, IconName::Scissors, selected && writable, Self::cut))
-            .item(item(labels.copy, IconName::Copy, selected, Self::copy))
-            .item(item(
-                labels.paste,
-                IconName::ClipboardPaste,
-                writable,
-                Self::paste_clipboard,
-            ))
-            .item(item(
-                labels.select_all,
-                IconName::TextSelect,
-                !self.buffer.text().is_empty(),
-                |this, _, cx| this.select_all(cx),
-            ))
-            .on_close({
-                let this = cx.weak_entity();
-                move |_, cx: &mut App| {
-                    this.update(cx, |this, cx| {
-                        this.menu = None;
-                        cx.notify();
-                    })
-                    .ok();
-                }
-            });
-        // The menu looks the same whatever the field's text looks like.
-        let menu = div()
-            .absolute()
-            .font_weight(FontWeight::NORMAL)
-            .line_height(relative(1.5))
-            .child(menu);
-        Some(menu.into_any_element())
+        let (chosen, closed) = (cx.weak_entity(), cx.weak_entity());
+        let on_select = move |action, window: &mut Window, cx: &mut App| {
+            chosen
+                .update(cx, |this, cx| match action {
+                    TextMenuAction::Cut => this.cut(cx),
+                    TextMenuAction::Copy => this.copy(cx),
+                    TextMenuAction::Paste => this.paste_clipboard(window, cx),
+                    TextMenuAction::SelectAll => this.select_all(cx),
+                })
+                .ok();
+        };
+        let on_close = move |_: &mut Window, cx: &mut App| {
+            closed
+                .update(cx, |this, cx| {
+                    this.menu = None;
+                    cx.notify();
+                })
+                .ok();
+        };
+        Some(text_menu(position, enabled, on_select, on_close, cx))
     }
 
-    fn copy(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn copy(&mut self, cx: &mut Context<Self>) {
         if let Some(text) = self.buffer.selected_text() {
             cx.write_clipboard(ClipboardKind::Standard, ClipboardItem::new_string(text.to_owned()));
         }
     }
 
-    fn cut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.copy(window, cx);
+    fn cut(&mut self, cx: &mut Context<Self>) {
+        self.copy(cx);
         self.apply_edit(cx, |buffer| {
             buffer.cut();
         });

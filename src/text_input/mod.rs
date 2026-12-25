@@ -90,7 +90,7 @@
 //! A component whose box is larger than the field makes the whole box part of it with [`InputFrame::input_frame`], so
 //! a press on its icon or padding is a press on the text.
 //!
-//! The right button on such a box opens a menu to cut, copy, paste and select all ([`TextMenuLabels`] names them). While
+//! The right button on such a box opens a menu to cut, copy, paste and select all ([`TextMenu`] names them). While
 //! it is open, the field counts as focused. A browser may ask the user before it lets the menu paste.
 
 mod buffer;
@@ -112,7 +112,7 @@ use crate::theme::ActiveTheme;
 use buffer::TextBuffer;
 use element::{Layout, PaintMetrics, TextElement};
 pub use history::TextHistory;
-pub use menu::TextMenuLabels;
+pub use menu::{TextMenu, TextMenuAction, text_menu};
 
 /// What a [`TextInput`] tells its owner. Subscribe to it with `cx.subscribe(&input, …)` or
 /// `cx.subscribe_in(&input, window, …)`.

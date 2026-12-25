@@ -89,6 +89,9 @@
 //! Pressing the mouse outside the field takes the focus from it, as in a browser, unless [`TextInput::keep_focus`].
 //! A component whose box is larger than the field makes the whole box part of it with [`InputFrame::input_frame`], so
 //! a press on its icon or padding is a press on the text.
+//!
+//! The right button takes the focus too, and moves the cursor unless it goes down on the selection, so that a menu the
+//! system opens for a text field, as a browser does, acts there.
 
 mod buffer;
 mod element;
@@ -1094,6 +1097,24 @@ impl TextInput {
         }
     }
 
+    /// The right button: the system's menu acts on the selection, or where the cursor is put.
+    pub(crate) fn menu_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.disabled {
+            return;
+        }
+        window.focus(&self.focus, cx);
+        self.ensure_layout(window);
+        let selected = self.buffer.selected_range();
+        let at = self.offset_at(event.position).map(|(offset, _)| offset);
+        if !at.is_some_and(|at| !selected.is_empty() && (selected.start..=selected.end).contains(&at)) {
+            self.history.end_step();
+            self.mouse_to(event.position, false, cx);
+        }
+        // A parent would take the focus, or open a menu of its own.
+        window.prevent_default();
+        cx.stop_propagation();
+    }
+
     fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
         self.selecting = false;
     }
@@ -1258,7 +1279,11 @@ pub trait InputFrame: InteractiveElement + Styled {
             return self;
         }
         let input = input.clone();
+        let right = input.clone();
         self.cursor_text()
+            .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                right.update(cx, |input, cx| input.menu_down(event, window, cx));
+            })
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                 // The field itself, or a button in the box, took it.
                 if window.default_prevented() {
@@ -1284,6 +1309,7 @@ impl Render for TextInput {
             .when(!self.disabled, |field| field.cursor(CursorStyle::IBeam))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::menu_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_move(cx.listener(Self::mouse_move))
@@ -1368,6 +1394,24 @@ mod tests {
                 let input = view.input.read(cx);
                 assert!(input.is_focused(window));
                 assert_eq!(input.cursor(), cursor);
+            });
+        }
+        // The right button leaves a selection it is pressed on, and moves the cursor elsewhere.
+        for (selected, cursor) in [(true, 3), (false, 0)] {
+            view.update_in(cx, |view, _, cx| {
+                view.input.update(cx, |input, cx| {
+                    input.move_to_end(cx);
+                    if selected {
+                        input.select_all(cx);
+                    }
+                });
+            });
+            cx.simulate_mouse_down(left, MouseButton::Right, Modifiers::default());
+            view.update_in(cx, |view, window, cx| {
+                let input = view.input.read(cx);
+                assert!(input.is_focused(window));
+                assert_eq!(input.cursor(), cursor);
+                assert_eq!(input.selected_text().is_some(), selected);
             });
         }
         cx.simulate_click(button, Modifiers::default());

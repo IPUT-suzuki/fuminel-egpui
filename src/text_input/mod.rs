@@ -1281,7 +1281,10 @@ pub trait InputFrame: InteractiveElement + Styled {
         let right = input.clone();
         self.cursor_text()
             .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                right.update(cx, |input, cx| input.open_menu(event, window, cx));
+                // A press on the text gave the field the focus. Otherwise something else in the box took it.
+                if !window.default_prevented() || right.read(cx).focus.is_focused(window) {
+                    right.update(cx, |input, cx| input.open_menu(event, window, cx));
+                }
             })
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                 // The field itself, or a button in the box, took it.
@@ -1420,23 +1423,25 @@ mod tests {
             })
         });
         let frame = cx.debug_bounds("frame").unwrap();
+        // On the padding, and on the text itself.
         let left = gpui::point(frame.left() + px(3.), frame.center().y);
-        let press = |cx: &mut gpui::VisualTestContext| {
-            cx.simulate_mouse_down(left, MouseButton::Right, Modifiers::default());
-            cx.simulate_mouse_up(left, MouseButton::Right, Modifiers::default());
+        let text = gpui::point(frame.left() + px(21.), frame.center().y);
+        let press = |at, cx: &mut gpui::VisualTestContext| {
+            cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+            cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
             cx.run_until_parked();
         };
         // "Cut" and "Copy" have nothing to act on, so ↓ comes to "Paste" first.
         cx.update(|_, cx| {
             cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string("de".into()));
         });
-        press(cx);
+        press(left, cx);
         assert!(cx.update(|window, cx| input.read(cx).is_focused(window)));
         cx.simulate_keystrokes("down enter");
         input.read_with(cx, |input, _| assert_eq!(input.value(), "deabc"));
         // On the selection, which stays: "Cut" is first.
         input.update(cx, |input, cx| input.select_all(cx));
-        press(cx);
+        press(text, cx);
         cx.simulate_keystrokes("down enter");
         input.read_with(cx, |input, _| assert_eq!(input.value(), ""));
         assert_eq!(blurs.get(), 0);

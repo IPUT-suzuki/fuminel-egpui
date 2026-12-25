@@ -41,8 +41,7 @@ type Action = fn(&mut TextInput, &mut Window, &mut Context<TextInput>);
 impl TextInput {
     /// Opens the menu where the right button went down. The cursor goes there too, unless that is on the selection.
     pub(crate) fn open_menu(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        // A button in the box took the press, or it has a menu of its own.
-        if self.disabled || window.default_prevented() {
+        if self.disabled {
             return;
         }
         window.focus(&self.focus, cx);

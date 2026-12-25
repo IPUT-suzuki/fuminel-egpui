@@ -1,6 +1,7 @@
 // Generated from lucide-static 1.31.0: the icons EasyUI's components and the demos on their pages import from
-// lucide-react. `columns-2`, `file-plus`,
-// `folder-plus`, `library`, `pin`, `pin-off` and `sticky-note` were added by hand, for Fuminel.
+// lucide-react. `clipboard-paste`, `columns-2`,
+// `file-plus`, `folder-plus`, `library`, `pin`, `pin-off`, `scissors`, `sticky-note` and `text-select` were added by
+// hand, for Fuminel.
 
 /// A [Lucide](https://lucide.dev) icon that EasyUI's components or their demos use. Each one's doc lists the names
 /// lucide-react imports it by.
@@ -62,6 +63,8 @@ pub enum IconName {
     CircleQuestionMark,
     /// `circle-user-round`: `CircleUserRound`
     CircleUserRound,
+    /// `clipboard-paste`: `ClipboardPaste`
+    ClipboardPaste,
     /// `clock`: `Clock`
     Clock,
     /// `cloud-check`: `CloudCheck`
@@ -196,6 +199,8 @@ pub enum IconName {
     RotateCw,
     /// `save`: `Save`
     Save,
+    /// `scissors`: `Scissors`
+    Scissors,
     /// `search`: `Search`
     Search,
     /// `send`: `Send`
@@ -222,6 +227,8 @@ pub enum IconName {
     Sun,
     /// `terminal`: `Terminal`
     Terminal,
+    /// `text-select`: `TextSelect`
+    TextSelect,
     /// `timer`: `Timer`
     Timer,
     /// `trash-2`: `Trash2`
@@ -286,6 +293,7 @@ impl IconName {
             IconName::CircleCheck => "circle-check",
             IconName::CircleQuestionMark => "circle-question-mark",
             IconName::CircleUserRound => "circle-user-round",
+            IconName::ClipboardPaste => "clipboard-paste",
             IconName::Clock => "clock",
             IconName::CloudCheck => "cloud-check",
             IconName::Code => "code",
@@ -353,6 +361,7 @@ impl IconName {
             IconName::RotateCcw => "rotate-ccw",
             IconName::RotateCw => "rotate-cw",
             IconName::Save => "save",
+            IconName::Scissors => "scissors",
             IconName::Search => "search",
             IconName::Send => "send",
             IconName::Server => "server",
@@ -366,6 +375,7 @@ impl IconName {
             IconName::Store => "store",
             IconName::Sun => "sun",
             IconName::Terminal => "terminal",
+            IconName::TextSelect => "text-select",
             IconName::Timer => "timer",
             IconName::Trash2 => "trash-2",
             IconName::TrendingDown => "trending-down",
@@ -415,6 +425,7 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "circle-check" => include_bytes!("../assets/icons/circle-check.svg"),
         "circle-question-mark" => include_bytes!("../assets/icons/circle-question-mark.svg"),
         "circle-user-round" => include_bytes!("../assets/icons/circle-user-round.svg"),
+        "clipboard-paste" => include_bytes!("../assets/icons/clipboard-paste.svg"),
         "clock" => include_bytes!("../assets/icons/clock.svg"),
         "cloud-check" => include_bytes!("../assets/icons/cloud-check.svg"),
         "code" => include_bytes!("../assets/icons/code.svg"),
@@ -482,6 +493,7 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "rotate-ccw" => include_bytes!("../assets/icons/rotate-ccw.svg"),
         "rotate-cw" => include_bytes!("../assets/icons/rotate-cw.svg"),
         "save" => include_bytes!("../assets/icons/save.svg"),
+        "scissors" => include_bytes!("../assets/icons/scissors.svg"),
         "search" => include_bytes!("../assets/icons/search.svg"),
         "send" => include_bytes!("../assets/icons/send.svg"),
         "server" => include_bytes!("../assets/icons/server.svg"),
@@ -495,6 +507,7 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "store" => include_bytes!("../assets/icons/store.svg"),
         "sun" => include_bytes!("../assets/icons/sun.svg"),
         "terminal" => include_bytes!("../assets/icons/terminal.svg"),
+        "text-select" => include_bytes!("../assets/icons/text-select.svg"),
         "timer" => include_bytes!("../assets/icons/timer.svg"),
         "trash-2" => include_bytes!("../assets/icons/trash-2.svg"),
         "trending-down" => include_bytes!("../assets/icons/trending-down.svg"),

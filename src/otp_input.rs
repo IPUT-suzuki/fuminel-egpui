@@ -631,6 +631,7 @@ impl Render for OTPInput {
             }
             let focused = input.read(cx).is_focused(window);
             let target = self.boxes[index.min(reach)].clone();
+            let right = target.clone();
             let digit = div()
                 .id(("otp-input-box", index))
                 .h(px(metrics.box_height))
@@ -655,6 +656,9 @@ impl Render for OTPInput {
                     target.update(cx, |input, cx| input.focus(window, cx));
                     // Not `input_frame`: the box pressed is not always the one to type in.
                     window.prevent_default();
+                })
+                .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                    right.update(cx, |input, cx| input.open_menu(event, window, cx));
                 })
                 .child(input.clone());
             let digit = match &selectors.boxes {

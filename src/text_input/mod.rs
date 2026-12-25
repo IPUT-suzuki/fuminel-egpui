@@ -87,8 +87,8 @@
 //! click, a label or `focus()` keeps the selection it had.
 //!
 //! Pressing the mouse outside the field takes the focus from it, as in a browser, unless [`TextInput::keep_focus`].
-//! A component whose box is larger than the field focuses it from the box's `on_mouse_down`:
-//! `window.focus(&input.focus_handle(cx), cx)`.
+//! A component whose box is larger than the field makes the whole box part of it with [`InputFrame::input_frame`], so
+//! a press on its icon or padding is a press on the text.
 
 mod buffer;
 mod element;
@@ -98,7 +98,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
-    App, ClipboardItem, Context, CursorStyle, DefiniteLength, ElementId, EventEmitter, FocusHandle, Focusable,
+    App, ClipboardItem, Context, CursorStyle, DefiniteLength, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
     FontWeight, Hsla, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
     Point, ScrollHandle, SharedString, Subscription, Task, TextAlign, Window, div, prelude::*, px,
 };
@@ -1248,6 +1248,31 @@ impl gpui::EntityInputHandler for TextInput {
     }
 }
 
+/// For the box a component draws around a [`TextInput`].
+pub trait InputFrame: InteractiveElement + Styled {
+    /// Makes a press anywhere in this box a press on `input`, as on the padding of a browser's `<input>`: it takes the
+    /// focus, and the cursor goes to the closest character. What takes the press for itself in the box, such as a
+    /// button, keeps it.
+    fn input_frame(self, input: &Entity<TextInput>, cx: &App) -> Self {
+        if input.read(cx).disabled {
+            return self;
+        }
+        let input = input.clone();
+        self.cursor_text()
+            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                // The field itself, or a button in the box, took it.
+                if window.default_prevented() {
+                    return;
+                }
+                input.update(cx, |input, cx| input.mouse_down(event, window, cx));
+                // A focusable parent would take the focus next.
+                window.prevent_default();
+            })
+    }
+}
+
+impl<E: InteractiveElement + Styled> InputFrame for E {}
+
 impl Render for TextInput {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let multiline = self.buffer.is_multiline();
@@ -1289,4 +1314,63 @@ impl Render for TextInput {
 fn default_colors(cx: &App) -> (Hsla, Hsla) {
     let theme = cx.theme();
     (theme.text_muted, theme.accent.opacity(0.25))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Framed {
+        focus: FocusHandle,
+        button: FocusHandle,
+        input: Entity<TextInput>,
+    }
+
+    impl Render for Framed {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().track_focus(&self.focus).child(
+                div()
+                    .debug_selector(|| "frame".into())
+                    .w(px(200.))
+                    .p(px(20.))
+                    .flex()
+                    .input_frame(&self.input, cx)
+                    .child(div().flex_1().min_w_0().child(self.input.clone()))
+                    .child(
+                        div()
+                            .debug_selector(|| "button".into())
+                            .size(px(10.))
+                            .track_focus(&self.button),
+                    ),
+            )
+        }
+    }
+
+    // The parent is focusable, as an app's root is: it took the focus back from a field whose frame was pressed.
+    #[gpui::test]
+    fn a_press_on_the_frame_writes_in_the_field(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| cx.set_global(crate::theme::Theme::light()));
+        let (view, mut cx) = cx.add_window_view(|window, cx| Framed {
+            focus: cx.focus_handle(),
+            button: cx.focus_handle(),
+            input: cx.new(|cx| TextInput::new(window, cx).default_value("abc")),
+        });
+        let cx = &mut cx;
+        let frame = cx.debug_bounds("frame").unwrap();
+        let button = cx.debug_bounds("button").unwrap().center();
+        let near = px(3.);
+        let left = gpui::point(frame.left() + near, frame.center().y);
+        let below = gpui::point(frame.right() - near, frame.bottom() - near);
+        // The second time, the field has the focus already.
+        for (at, cursor) in [(left, 0), (below, 3), (left, 0)] {
+            cx.simulate_click(at, Modifiers::default());
+            view.update_in(cx, |view, window, cx| {
+                let input = view.input.read(cx);
+                assert!(input.is_focused(window));
+                assert_eq!(input.cursor(), cursor);
+            });
+        }
+        cx.simulate_click(button, Modifiers::default());
+        view.update_in(cx, |view, window, _| assert!(view.button.is_focused(window)));
+    }
 }

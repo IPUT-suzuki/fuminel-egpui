@@ -60,7 +60,7 @@ use crate::layout::auto_height;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 
 type AnswerBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
@@ -426,7 +426,6 @@ impl Render for FAQ {
                 Tween::TAILWIND,
             );
             let radius = theme.rounded_xl();
-            let search = self.search.clone();
             root = root.child(
                 div()
                     .id(("faq-search-box", entity))
@@ -443,10 +442,7 @@ impl Render for FAQ {
                     .bg(theme.surface_raised)
                     .tw_text_xs()
                     .text_color(theme.text_primary)
-                    .cursor_text()
-                    .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
-                        search.update(cx, |input, cx| input.focus(window, cx))
-                    })
+                    .input_frame(&self.search, cx)
                     .child(
                         div()
                             .absolute()

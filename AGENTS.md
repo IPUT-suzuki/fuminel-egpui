@@ -76,6 +76,8 @@ EGPUI で作業するエージェント（Claude Code・Codex など）が守る
 
 文字入力の部品（`text_input` の `TextInput`）は、群 `inputs` のセッションが作ります。ほかの群は、文字入力の要る部品を受け持ちません。
 
+`TextInput` を枠で囲むときは、いちばん外の枠に `InputFrame::input_frame` を付けます。枠の中のアイコンや余白を押しても、書けるようになります。`on_mouse_down` で焦点を移すだけだと、外側の焦点を取る枠に奪われます。
+
 ## 確かめる
 
 この Mac には Xcode が無いので、`--features gpui_platform/runtime_shaders` を付けます（CI の macOS では付けずに通ります）。

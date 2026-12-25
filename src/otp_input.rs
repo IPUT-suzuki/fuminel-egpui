@@ -652,7 +652,9 @@ impl Render for OTPInput {
                 })
                 .when(!disabled, |digit| digit.cursor_text())
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    target.update(cx, |input, cx| input.focus(window, cx))
+                    target.update(cx, |input, cx| input.focus(window, cx));
+                    // Not `input_frame`: the box pressed is not always the one to type in.
+                    window.prevent_default();
                 })
                 .child(input.clone());
             let digit = match &selectors.boxes {

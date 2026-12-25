@@ -95,7 +95,7 @@ use crate::motion::{self, Spring, Tween};
 use crate::pressable::child_id;
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 
@@ -612,7 +612,7 @@ impl Render for SpotlightSearch {
             .overflow_hidden()
             .font_family(theme.font_sans.clone())
             .line_height(relative(1.5))
-            .child(search)
+            .child(div().flex_none().input_frame(&self.query, cx).child(search))
             .child(
                 div()
                     .relative()

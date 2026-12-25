@@ -80,7 +80,7 @@ use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, ROSE_500};
 use crate::text::TrackedText;
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 use {crate::layout, crate::pointer::Pointer};
@@ -881,7 +881,6 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             },
             Tween::tailwind(0.15),
         );
-        let input = self.search.clone();
         let clear = (!self.search_term.is_empty()).then(|| {
             let hovered = Pointer::of(window, cx, &child_id(&self.id, "search-clear"));
             let color = if hovered.hovered { colors.fg } else { colors.muted };
@@ -937,10 +936,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     .bg(colors.raised.opacity(0.2))
                     .tw_text_xs()
                     .text_color(colors.fg)
-                    .cursor_text()
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        input.update(cx, |input, cx| input.focus(window, cx))
-                    })
+                    .input_frame(&self.search, cx)
                     .child(div().flex_1().min_w_0().child(self.search.clone())),
             )
             .child(

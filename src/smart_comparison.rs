@@ -55,7 +55,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton,
+    AnyElement, App, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
     ParentElement, Render, SharedString, Styled, Subscription, Window, div, linear_color_stop, linear_gradient,
     prelude::*, px, relative, rgb,
 };
@@ -68,7 +68,7 @@ use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::tailwind::{EMERALD_400, EMERALD_500};
 use crate::text::{self, TrackedText};
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
 
@@ -430,7 +430,6 @@ impl SmartComparison {
             self.search
                 .update(cx, |search, _| search.set_placeholder_color(hex(0x6b6b6b)));
             let focused = self.search.read(cx).is_focused(window);
-            let field = self.search.clone();
             div()
                 .relative()
                 .map(|wrap| if wide { wrap.w_64() } else { wrap.flex_1() })
@@ -445,10 +444,7 @@ impl SmartComparison {
                 .border_color(theme.border)
                 .tw_text_xs()
                 .text_color(theme.text_primary)
-                .cursor_text()
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    field.update(cx, |input, cx| input.focus(window, cx))
-                })
+                .input_frame(&self.search, cx)
                 .child(
                     div()
                         .absolute()

@@ -28,10 +28,10 @@
 //!
 //! # EasyUI との違い
 //!
-//! - Clicking the pill focuses the field after 100ms, as `setTimeout(…, 100)` does; Tailwind's `sm:` (the ⌘K hint
-//!   and `sm:text-sm`) is a window at least 640px wide.
+//! - Pressing the pill focuses the field at once, not after `setTimeout(…, 100)`. Tailwind's `sm:` (the ⌘K hint and
+//!   `sm:text-sm`) is a window at least 640px wide.
 
-use std::{rc::Rc, time::Duration};
+use std::rc::Rc;
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, Hsla, IntoElement, ParentElement, Render, SharedString, Styled,
@@ -43,7 +43,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
 type SearchHandler = Rc<dyn Fn(&str, &mut Window, &mut App) + 'static>;
@@ -142,17 +142,6 @@ impl ExpandableSearch {
         }
     }
 
-    fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_expanded(true, cx);
-        let input = self.input.clone();
-        cx.spawn_in(window, async move |_, cx| {
-            cx.background_executor().timer(Duration::from_millis(100)).await;
-            cx.update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)))
-                .ok();
-        })
-        .detach();
-    }
-
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.set_expanded(false, cx);
         self.clear_hovered = false;
@@ -215,8 +204,7 @@ impl Render for ExpandableSearch {
                 .border_color(border)
                 .bg(bg)
                 .tw_shadow_xs()
-                .cursor_text()
-                .on_click(cx.listener(|this, _, window, cx| this.open(window, cx)))
+                .input_frame(&self.input, cx)
                 .child(Icon::new(IconName::Search).size(px(14.)).color(theme.text_subtle))
                 .child(
                     div()

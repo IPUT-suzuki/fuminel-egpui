@@ -66,7 +66,7 @@ use crate::motion::Tween;
 use crate::path_icon::PathIcon;
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 
 /// `GITHUB_URL` of EasyUI's `src/lib/constants.ts`.
@@ -405,6 +405,7 @@ impl Render for CommandMenu {
             .py_3()
             .border_b_1()
             .border_color(theme.border)
+            .input_frame(&self.query, cx)
             .child(
                 div()
                     .mr_2p5()

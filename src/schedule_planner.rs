@@ -64,7 +64,7 @@ use crate::pressable;
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{self as tw, ShadowSize, TailwindShadow, TailwindText};
 use crate::text::{TrackedText, baseline, baseline_margins};
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::vector::P;
 
@@ -3189,7 +3189,6 @@ impl SchedulePlanner {
         let field = |input: &Entity<TextInput>, focus_border: Option<Hsla>, window: &mut Window, cx: &mut App| {
             input.update(cx, |input, _| input.set_placeholder_color(colors.fg.opacity(0.5)));
             let focused = input.read(cx).is_focused(window);
-            let target = input.clone();
             div()
                 .relative()
                 .w_full()
@@ -3199,10 +3198,7 @@ impl SchedulePlanner {
                     Some(color) if focused => color,
                     _ => field_border,
                 })
-                .cursor_text()
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    target.update(cx, |input, cx| input.focus(window, cx))
-                })
+                .input_frame(input, cx)
                 .child(input.clone())
                 .when(focused, |field| {
                     field.child(crate::focus::outline_with_border(

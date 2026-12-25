@@ -7,7 +7,7 @@
 
 use gpui::{App, Entity, IntoElement, RenderOnce, Window, deferred, div, prelude::*, px};
 
-use crate::text_input::TextInput;
+use crate::text_input::{InputFrame, TextInput};
 use crate::theme::ActiveTheme;
 
 /// The field a name turns into while it is changed.
@@ -46,6 +46,7 @@ impl RenderOnce for InlineField {
             .border_1()
             .border_color(theme.indicator_active)
             .bg(theme.bg)
+            .input_frame(&self.input, cx)
             // The Enter that ends the change is not typed into what takes the focus next.
             .on_key_down(move |event, _, cx| {
                 if event.keystroke.key == "enter" && !input.read(cx).is_composing() {

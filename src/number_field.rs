@@ -6,12 +6,11 @@
 //! typed to the nearest number it can take; Escape brings back the last one. Full-width digits count as digits.
 
 use gpui::{
-    App, Context, Entity, EventEmitter, IntoElement, MouseButton, SharedString, Subscription, TextAlign, Window, div,
-    prelude::*, px,
+    Context, Entity, EventEmitter, IntoElement, SharedString, Subscription, TextAlign, Window, div, prelude::*, px,
 };
 
 use crate::focus::focus_ring;
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
 /// The user changed the number. [`NumberField::set_value`] does not send it.
@@ -154,7 +153,6 @@ impl Render for NumberField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let focused = self.input.read(cx).is_focused(window);
-        let input = self.input.clone();
         let radius = px(8.);
         div()
             .id("number-field")
@@ -169,10 +167,7 @@ impl Render for NumberField {
             .rounded(radius)
             .border_1()
             .border_color(theme.border)
-            .cursor_text()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx: &mut App| {
-                input.update(cx, |input, cx| input.focus(window, cx));
-            })
+            .input_frame(&self.input, cx)
             .child(div().flex_1().min_w_0().child(self.input.clone()))
             .when(!self.unit.is_empty(), |field| {
                 field.child(

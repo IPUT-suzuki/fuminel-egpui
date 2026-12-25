@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Context, ElementId, Entity, FontWeight, IntoElement, KeyDownEvent, MouseButton, ParentElement,
-    SharedString, Styled, Subscription, Window, div, prelude::*, px,
+    AnyElement, Context, ElementId, Entity, FontWeight, IntoElement, KeyDownEvent, ParentElement, SharedString, Styled,
+    Subscription, Window, div, prelude::*, px,
 };
 
 use crate::motion::{self, Transition, Tween};
@@ -18,7 +18,7 @@ use crate::tailwind::{
     BLUE_500, EMERALD_50, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_900, RED_600,
 };
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
 use super::art::{BACK, COPY, check_mark, face, ico, ico_scaled, spinner, tx_icon};
@@ -370,7 +370,6 @@ impl MoneyCard {
             Tween::tailwind(0.15),
         );
         let note_field = {
-            let focus = note.clone();
             div()
                 .relative()
                 .h_11()
@@ -383,10 +382,7 @@ impl MoneyCard {
                 .text_size(px(16.))
                 .line_height(px(24.))
                 .text_color(hex(NEUTRAL_900))
-                .cursor_text()
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    focus.update(cx, |input, cx| input.focus(window, cx))
-                })
+                .input_frame(&note, cx)
                 .child(div().flex_1().min_w_0().child(note.clone()))
                 // `focus:ring-2 focus:ring-blue-500/50` (`transition-shadow`), and the page's outline, which a field
                 // shows whenever it has the focus.

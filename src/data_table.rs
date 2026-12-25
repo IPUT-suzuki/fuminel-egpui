@@ -105,7 +105,7 @@ use crate::tailwind::{
     BREAKPOINT_SM, EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300,
     NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600,
 };
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 use crate::vector::{self, P, Paint};
@@ -1980,7 +1980,6 @@ impl<T: DataTableRow> DataTable<T> {
             );
             let ring_color = colors.pick(hex(NEUTRAL_400).opacity(0.5), gpui::white().opacity(0.25));
             let radius = theme.rounded_xl();
-            let input = self.search.clone();
             div()
                 .relative()
                 .flex()
@@ -2001,10 +2000,7 @@ impl<T: DataTableRow> DataTable<T> {
                         .items_center()
                         .text_size(px(if sm { 13.5 } else { 16. }))
                         .text_color(colors.strong)
-                        .cursor_text()
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                            input.update(cx, |input, cx| input.focus(window, cx))
-                        })
+                        .input_frame(&self.search, cx)
                         .child(div().flex_1().min_w_0().child(self.search.clone())),
                 )
                 .child(
@@ -3087,7 +3083,7 @@ mod tests {
             Note(2, "a long note that wraps ".repeat(12)),
             Note(3, "short".into()),
         ];
-        let (_, cx) = cx.add_window_view(move |window, cx| {
+        let (_, mut cx) = cx.add_window_view(move |window, cx| {
             DataTable::new("notes", notes, [DataTableColumn::new("text", "Text")], window, cx)
                 .selectable(false)
                 .searchable(false)
@@ -3095,9 +3091,10 @@ mod tests {
                 .density(Density::Compact)
                 .wrap_rows()
         });
+        let cx = &mut cx;
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         let [short, long, after] = ["data-table-row-n1", "data-table-row-n2", "data-table-row-n3"]
             .map(|row| cx.debug_bounds(row).expect("drawn"));

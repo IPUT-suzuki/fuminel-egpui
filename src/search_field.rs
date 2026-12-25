@@ -7,7 +7,7 @@ use gpui::{App, Entity, IntoElement, RenderOnce, SharedString, Window, div, prel
 
 use crate::icon::{Icon, IconName};
 use crate::icon_button::IconButton;
-use crate::text_input::TextInput;
+use crate::text_input::{InputFrame, TextInput};
 use crate::theme::ActiveTheme;
 
 /// The search field of a side panel.
@@ -47,6 +47,7 @@ impl RenderOnce for SearchField {
             .gap(px(8.))
             .rounded(px(8.))
             .bg(theme.surface_hover.opacity(0.6))
+            .input_frame(&self.input, cx)
             .child(Icon::new(IconName::Search).size(px(14.)).color(theme.text_muted))
             .child(div().flex_1().min_w_0().child(self.input))
             .when(typed, |field| {

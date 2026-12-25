@@ -447,7 +447,7 @@ impl RenderOnce for WaveSlider {
             let (panned, fraction_at) = (slide.clone(), fraction_at.clone());
             let on_change_end = self.on_change_end.clone();
             move |event: &ScrollEvent, window: &mut Window, cx: &mut App| {
-                let along = event.delta.pixel_delta(window.line_height()).x;
+                let along = event.delta.pixel_delta(window.line_height(), window.viewport_size()).x;
                 if event.source != ScrollSource::Touch {
                     return;
                 }

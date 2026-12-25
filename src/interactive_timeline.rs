@@ -462,7 +462,10 @@ fn details(
             .cursor_pointer()
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(hash.to_string()));
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    gpui::ClipboardItem::new_string(hash.to_string()),
+                );
                 let target = state.clone();
                 let task = window.spawn(cx, async move |cx| {
                     cx.background_executor().timer(Duration::from_secs(2)).await;

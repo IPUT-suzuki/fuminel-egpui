@@ -50,7 +50,7 @@ use crate::motion::{self, Spring, Tween, WithMotion};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500};
 use crate::text::TrackedText;
-use crate::text_input::TextInput;
+use crate::text_input::{InputFrame, TextInput};
 use crate::theme::ActiveTheme;
 
 /// A field with a label, icons, a description or an error, and a focus ring that locks into place.
@@ -156,7 +156,6 @@ impl RenderOnce for LockInput {
             .flex_col()
             .gap_1p5()
             .children(self.label.map(|label| {
-                let input = self.input.clone();
                 // `<label htmlFor>`: a click focuses the field.
                 div()
                     .id(("lock-input-label", id))
@@ -191,10 +190,7 @@ impl RenderOnce for LockInput {
                             .tw_text_base()
                             .text_color(theme.text_primary)
                             .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
-                            .when(!disabled, |field| field.cursor_text())
-                            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
-                                input.update(cx, |input, cx| input.focus(window, cx));
-                            })
+                            .input_frame(&self.input, cx)
                             .child(div().flex_1().min_w_0().child(self.input.clone())),
                     )
                     // The focus ring, locking into place: a line around the scaled box, as the `box-shadow` paints

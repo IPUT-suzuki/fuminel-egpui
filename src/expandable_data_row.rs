@@ -813,7 +813,10 @@ fn details(
         let email = item.user.email.clone();
         let id = item.id.clone();
         move |cx: &mut App| {
-            cx.write_to_clipboard(ClipboardItem::new_string(email.to_string()));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(email.to_string()),
+            );
             state.update(cx, |state, cx| {
                 state.copied = Some(id.clone());
                 // EasyUI's timeout clears the copied mark 2s later.

@@ -1977,7 +1977,7 @@ mod tests {
     fn a_tooltip_at_the_right_edge_keeps_its_line(cx: &mut gpui::TestAppContext) {
         use gpui::{IntoElement, ParentElement, Styled, div, px};
 
-        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+        let (_, mut cx) = cx.add_window_view(|_, _| crate::focus::Holder {
             draw: std::rc::Rc::new(|| {
                 div()
                     .relative()
@@ -1988,10 +1988,11 @@ mod tests {
             }),
             keys: Default::default(),
         });
+        let cx = &mut cx;
         // Placed by a guess of its size first, then by what it measured.
         for _ in 0..4 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         let tip = cx.debug_bounds("chart-tooltip").expect("drawn");
         // One line of 18px and 8px over and under it.

@@ -1208,7 +1208,7 @@ mod tests {
         use gpui::IntoElement;
 
         let asked: std::rc::Rc<std::cell::RefCell<std::collections::HashSet<String>>> = Default::default();
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let asked = asked.clone();
             move |_, _| crate::focus::Holder {
                 draw: std::rc::Rc::new(move || {
@@ -1225,10 +1225,11 @@ mod tests {
                 keys: Default::default(),
             }
         });
+        let cx = &mut cx;
         // The cells are drawn once the width is measured.
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         let mut asked: Vec<String> = asked.borrow().iter().cloned().collect();
         asked.sort();

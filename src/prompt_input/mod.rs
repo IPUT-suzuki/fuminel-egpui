@@ -100,8 +100,8 @@ use std::time::{Duration, SystemTime};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight, Hsla,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement, PathPromptOptions, Pixels, Render, ScrollHandle,
-    SharedString, Styled, Subscription, Task, Window, div, prelude::*, px, relative, rgb,
+    IntoElement, KeyDownEvent, ParentElement, PathPromptOptions, Pixels, Render, ScrollHandle, SharedString, Styled,
+    Subscription, Task, Window, div, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{self, focus_visible, outline};
@@ -113,7 +113,7 @@ use crate::tailwind::TailwindText;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_900, ROSE_500,
 };
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
 
@@ -1275,12 +1275,8 @@ impl Render for PromptInput {
         let chips = self.chips(wide, cx);
 
         // The field glides to the height of its text (`spring` 0.34s, no bounce), from the first height it had.
-        let input = self.input.clone();
         let field = div()
-            .cursor_text()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                input.update(cx, |input, cx| input.focus(window, cx))
-            })
+            .input_frame(&self.input, cx)
             // The field moves its caret on ↑ and ↓ before it tells its owner: the history sees the keys first.
             .capture_key_down(cx.listener(Self::on_history_key))
             .child(

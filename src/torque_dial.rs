@@ -282,7 +282,7 @@ impl TorqueDial {
         if self.disabled {
             return;
         }
-        let delta = event.delta.pixel_delta(px(16.));
+        let delta = event.delta.pixel_delta(px(16.), window.viewport_size());
         if delta.x == px(0.) && delta.y == px(0.) {
             return;
         }

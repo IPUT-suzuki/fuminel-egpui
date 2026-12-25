@@ -503,7 +503,10 @@ impl MoneyCard {
         let Some(link) = self.payment_link.clone() else {
             return;
         };
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(link.to_string()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            gpui::ClipboardItem::new_string(link.to_string()),
+        );
         if !self.copied.contains(&which) {
             self.copied.push(which);
         }

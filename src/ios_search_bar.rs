@@ -50,7 +50,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::BREAKPOINT_SM;
 use crate::tailwind::TailwindShadow;
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
 
 type MetricsEdit = Box<dyn Fn(&mut IOSSearchBarMetrics)>;
@@ -598,6 +598,7 @@ impl Render for IOSSearchBar {
                 .border_color(border)
                 .bg(bg)
                 .when(focused && metrics.focus_shadow, |pill| pill.tw_shadow_xs())
+                .input_frame(&self.input, cx)
                 .on_hover(cx.listener(|this, hovered, _, cx| {
                     this.hovered = *hovered;
                     cx.notify();

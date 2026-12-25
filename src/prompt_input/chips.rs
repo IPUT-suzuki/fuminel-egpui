@@ -524,7 +524,7 @@ mod tests {
     use crate::focus::Holder;
 
     fn width_of(border: bool, scale: Option<f32>, cx: &mut gpui::TestAppContext) -> f32 {
-        let (_, cx) = cx.add_window_view(move |_, _| Holder {
+        let (_, mut cx) = cx.add_window_view(move |_, _| Holder {
             draw: Rc::new(move || {
                 PromptChips::new("chips", [PromptChip::new(1, "notes.txt", "1.5 KB")])
                     .colors(move |c| {
@@ -537,10 +537,12 @@ mod tests {
             }),
             keys: Default::default(),
         });
+        let cx = &mut cx;
         for _ in 0..6 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
-            cx.executor().advance_clock(std::time::Duration::from_millis(100));
+            cx.run_until_parked_with_frame();
+            cx.background_executor()
+                .advance_clock(std::time::Duration::from_millis(100));
         }
         f32::from(cx.debug_bounds("chip-1").expect("the chip is drawn").size.width)
     }

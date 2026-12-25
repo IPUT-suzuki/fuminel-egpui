@@ -915,6 +915,7 @@ fn paint_progress(
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestBackgroundExecutorExt as _;
     use std::time::Duration;
 
     use super::{Countdown, ToastState, UndoToast};
@@ -972,7 +973,7 @@ mod tests {
     fn page(
         restored: bool,
         cx: &mut gpui::TestAppContext,
-    ) -> (std::rc::Rc<std::cell::Cell<u32>>, &mut gpui::VisualTestContext) {
+    ) -> (std::rc::Rc<std::cell::Cell<u32>>, gpui::VisualTestContext) {
         use gpui::IntoElement;
 
         let dismissed = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -989,19 +990,20 @@ mod tests {
                 keys: Default::default(),
             }
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (dismissed, cx)
     }
 
     /// Lets the timers run for `seconds`; no frame is asked for.
     fn pass(seconds: f32, cx: &mut gpui::VisualTestContext) {
-        cx.executor().advance_clock(Duration::from_secs_f32(seconds));
-        cx.run_until_parked();
+        cx.background_executor().advance_clock(Duration::from_secs_f32(seconds));
+        cx.run_until_parked_with_frame();
     }
 
     #[gpui::test]
     fn the_time_runs_out_without_a_frame(cx: &mut gpui::TestAppContext) {
-        let (dismissed, cx) = page(false, cx);
+        let (dismissed, mut cx) = page(false, cx);
+        let cx = &mut cx;
         pass(4., cx);
         assert_eq!(dismissed.get(), 0);
         pass(1.1, cx);
@@ -1014,7 +1016,8 @@ mod tests {
     fn the_pointer_stops_the_timer(cx: &mut gpui::TestAppContext) {
         use gpui::{Modifiers, point, px};
 
-        let (dismissed, cx) = page(false, cx);
+        let (dismissed, mut cx) = page(false, cx);
+        let cx = &mut cx;
         let size = cx.update(|window, _| window.viewport_size());
         cx.simulate_mouse_move(
             point(size.width / 2., size.height - px(50.)),
@@ -1030,7 +1033,8 @@ mod tests {
 
     #[gpui::test]
     fn an_undone_toast_closes_after_its_message(cx: &mut gpui::TestAppContext) {
-        let (dismissed, cx) = page(true, cx);
+        let (dismissed, mut cx) = page(true, cx);
+        let cx = &mut cx;
         pass(1., cx);
         assert_eq!(dismissed.get(), 0);
         pass(0.5, cx);
@@ -1043,7 +1047,7 @@ mod tests {
 
         for on_down in [false, true] {
             let dismissed = std::rc::Rc::new(std::cell::Cell::new(0));
-            let (_, cx) = cx.add_window_view({
+            let (_, mut cx) = cx.add_window_view({
                 let dismissed = dismissed.clone();
                 move |_, _| crate::focus::Holder {
                     draw: std::rc::Rc::new(move || {
@@ -1056,13 +1060,14 @@ mod tests {
                     keys: Default::default(),
                 }
             });
-            cx.run_until_parked();
+            let cx = &mut cx;
+            cx.run_until_parked_with_frame();
             // Undo, then the ×.
             cx.update(|window, cx| {
                 window.focus_next(cx);
                 window.focus_next(cx);
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
 
             let keystroke = Keystroke::parse("enter").unwrap();
             cx.simulate_event(KeyDownEvent {
@@ -1079,7 +1084,7 @@ mod tests {
     #[gpui::test]
     fn a_scaled_ground_fills_the_toast_and_a_restored_one_may_have_no_button(cx: &mut gpui::TestAppContext) {
         for show in [true, false] {
-            let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+            let (_, mut cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
                 draw: std::rc::Rc::new(move || {
                     use gpui::IntoElement;
 
@@ -1093,14 +1098,16 @@ mod tests {
                 }),
                 keys: Default::default(),
             });
+            let cx = &mut cx;
             // It comes in by the clock of the test.
             for _ in 0..3 {
                 cx.update(|window, _| window.refresh());
-                cx.run_until_parked();
-                cx.executor().advance_clock(std::time::Duration::from_millis(400));
+                cx.run_until_parked_with_frame();
+                cx.background_executor()
+                    .advance_clock(std::time::Duration::from_millis(400));
             }
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             let toast = cx.debug_bounds("undo-toast").expect("drawn");
             assert_eq!(cx.debug_bounds("undo-toast-ground"), Some(toast));
             assert_eq!(cx.debug_bounds("undo-toast-close").is_some(), show);

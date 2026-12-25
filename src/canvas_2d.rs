@@ -745,7 +745,7 @@ pub(crate) fn bmp(out: &mut Vec<u8>, width: usize, height: usize) -> &mut [u8] {
 
 /// The picture of a BMP that [`bmp`] made, for `window.paint_image`.
 pub(crate) fn bmp_image(bytes: Vec<u8>, cx: &App) -> Option<Arc<RenderImage>> {
-    Image::from_bytes(ImageFormat::Bmp, bytes)
+    Image::from_bytes(ImageFormat::BMP, bytes)
         .to_image_data(cx.svg_renderer())
         .ok()
 }

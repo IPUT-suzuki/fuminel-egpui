@@ -486,7 +486,7 @@ fn tip_look(metrics: &SidebarMetrics, entering: bool, progress: f32) -> (f32, f3
 
 /// OpenType `tnum`: every digit as wide as the others.
 fn tabular_nums() -> gpui::FontFeatures {
-    gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
+    gpui::FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)])
 }
 
 /// The sidebar's spring, or a transition ending in the same frame without motion.
@@ -2226,15 +2226,15 @@ mod tests {
 
     /// A window with a sidebar of two pinned items and a list of `rows` rows, 600px tall at the top left. `edit`
     /// changes the sidebar; `scroll` is the list's.
-    fn window<'a>(
-        cx: &'a mut TestAppContext,
+    fn window(
+        cx: &mut TestAppContext,
         told: &Rc<Told>,
         active: &'static str,
         rows: usize,
         edit: impl Fn(Sidebar) -> Sidebar + 'static,
-    ) -> &'a mut VisualTestContext {
+    ) -> VisualTestContext {
         let told = told.clone();
-        let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+        let (_, mut cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
             draw: Rc::new(move || {
                 div()
                     .h(px(600.))
@@ -2244,22 +2244,22 @@ mod tests {
             }),
             keys: Default::default(),
         });
-        settle(cx);
+        settle(&mut cx);
         cx
     }
 
     fn settle(cx: &mut VisualTestContext) {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
     }
 
     /// Draws, moves the clock of the test on by `millis` (the motions go by it), then draws.
     fn wait(cx: &mut VisualTestContext, millis: u64) {
         settle(cx);
-        cx.executor().advance_clock(Duration::from_millis(millis));
+        cx.background_executor().advance_clock(Duration::from_millis(millis));
         settle(cx);
     }
 
@@ -2277,7 +2277,8 @@ mod tests {
     #[gpui::test]
     fn the_pinned_part_is_above_the_list_and_the_ground_under_the_pointer_goes_to_each_part(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "home", 4, |sidebar| sidebar);
+        let mut cx = window(cx, &told, "home", 4, |sidebar| sidebar);
+        let cx = &mut cx;
         let (pinned, list) = (bounds(cx, "pinned"), bounds(cx, "list"));
         let area = bounds(cx, "area");
         assert!(area.contains(&pinned.origin) && area.contains(&list.origin));
@@ -2310,14 +2311,16 @@ mod tests {
     #[gpui::test]
     fn the_ground_of_the_open_row_is_the_rows(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "row-1", 4, |sidebar| sidebar);
+        let mut cx = window(cx, &told, "row-1", 4, |sidebar| sidebar);
+        let cx = &mut cx;
         assert_eq!(bounds(cx, "active"), bounds(cx, "row-1"));
     }
 
     #[gpui::test]
     fn the_ground_of_the_open_item_is_the_items(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "inbox", 4, |sidebar| sidebar);
+        let mut cx = window(cx, &told, "inbox", 4, |sidebar| sidebar);
+        let cx = &mut cx;
         assert_eq!(bounds(cx, "active"), bounds(cx, "item-inbox"));
     }
 
@@ -2326,7 +2329,8 @@ mod tests {
     #[gpui::test]
     fn a_row_takes_the_clicks_and_the_keys_the_caller_gives_it(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "home", 4, |sidebar| sidebar);
+        let mut cx = window(cx, &told, "home", 4, |sidebar| sidebar);
+        let cx = &mut cx;
         let at = bounds(cx, "row-2").center();
         cx.simulate_click(at, Modifiers::none());
         assert_eq!(*told.clicked.borrow(), ["row-2"]);
@@ -2346,7 +2350,7 @@ mod tests {
     fn the_pinned_part_casts_a_shadow_once_the_list_is_scrolled(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
         let scroll = ScrollHandle::new();
-        let cx = window(cx, &told, "home", 40, {
+        let mut cx = window(cx, &told, "home", 40, {
             let scroll = scroll.clone();
             move |sidebar| {
                 sidebar.scroll_handle(&scroll).metrics(|m| {
@@ -2355,6 +2359,7 @@ mod tests {
                 })
             }
         });
+        let cx = &mut cx;
         assert!(cx.debug_bounds("edge").is_none());
         scroll.set_offset(point(px(0.), px(-60.)));
         // The shadow is eased in over 150ms.
@@ -2376,7 +2381,7 @@ mod tests {
         for animated in [true, false] {
             let told = Rc::new(Told::default());
             let scroll = ScrollHandle::new();
-            let cx = window(cx, &told, "home", 40, {
+            let mut cx = window(cx, &told, "home", 40, {
                 let scroll = scroll.clone();
                 move |sidebar| {
                     sidebar.animated(animated).scroll_handle(&scroll).metrics(|m| {
@@ -2385,6 +2390,7 @@ mod tests {
                     })
                 }
             });
+            let cx = &mut cx;
             settle(cx);
             scroll.set_offset(point(px(0.), px(-60.)));
             // No time has gone by on the test's clock.
@@ -2411,7 +2417,7 @@ mod tests {
     fn with_too_little_room_the_pinned_part_scrolls_with_the_list(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
         let scroll = ScrollHandle::new();
-        let cx = window(cx, &told, "home", 40, {
+        let mut cx = window(cx, &told, "home", 40, {
             let scroll = scroll.clone();
             move |sidebar| {
                 sidebar
@@ -2419,6 +2425,7 @@ mod tests {
                     .metrics(|m| m.list_min_height = Some(10_000.))
             }
         });
+        let cx = &mut cx;
         let top = bounds(cx, "pinned").origin.y;
         scroll.set_offset(point(px(0.), px(-50.)));
         settle(cx);
@@ -2430,7 +2437,7 @@ mod tests {
     fn with_room_the_pinned_part_stays_while_the_list_scrolls(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
         let scroll = ScrollHandle::new();
-        let cx = window(cx, &told, "home", 40, {
+        let mut cx = window(cx, &told, "home", 40, {
             let scroll = scroll.clone();
             move |sidebar| {
                 sidebar
@@ -2438,6 +2445,7 @@ mod tests {
                     .metrics(|m| m.list_min_height = Some(100.))
             }
         });
+        let cx = &mut cx;
         let top = bounds(cx, "pinned").origin.y;
         scroll.set_offset(point(px(0.), px(-50.)));
         settle(cx);
@@ -2450,7 +2458,7 @@ mod tests {
         let told = Rc::new(Told::default());
         let width = Rc::new(Cell::new(248.));
         let follows = Rc::new(Cell::new(true));
-        let cx = window(cx, &told, "home", 2, {
+        let mut cx = window(cx, &told, "home", 2, {
             let (width, follows) = (width.clone(), follows.clone());
             move |sidebar| {
                 let width = width.get();
@@ -2459,6 +2467,7 @@ mod tests {
                     .metrics(move |m| m.expanded_width = width)
             }
         });
+        let cx = &mut cx;
         assert_eq!(bounds(cx, "root").size.width, px(248.));
         width.set(300.);
         settle(cx);
@@ -2467,7 +2476,7 @@ mod tests {
         follows.set(false);
         width.set(200.);
         cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(bounds(cx, "root").size.width > px(200.));
     }
 
@@ -2475,7 +2484,8 @@ mod tests {
     #[gpui::test]
     fn the_window_keys_fold_the_sidebar_unless_they_are_turned_off(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "home", 2, |sidebar| sidebar);
+        let mut cx = window(cx, &told, "home", 2, |sidebar| sidebar);
+        let cx = &mut cx;
         cx.simulate_keystrokes("cmd-b");
         assert_eq!(told.collapsed_changed.get(), 1);
     }
@@ -2483,9 +2493,10 @@ mod tests {
     #[gpui::test]
     fn the_window_keys_can_be_turned_off(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "home", 2, |sidebar| {
+        let mut cx = window(cx, &told, "home", 2, |sidebar| {
             sidebar.metrics(|m| m.window_keys = false)
         });
+        let cx = &mut cx;
         cx.simulate_keystrokes("cmd-b");
         assert_eq!(told.collapsed_changed.get(), 0);
     }
@@ -2494,20 +2505,22 @@ mod tests {
     #[gpui::test]
     fn the_collapse_button_is_in_the_foot_unless_the_metric_takes_it_away(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "home", 2, |sidebar| {
+        let mut cx = window(cx, &told, "home", 2, |sidebar| {
             sidebar.selectors(|s| s.toggle = Some("toggle".into()))
         });
+        let cx = &mut cx;
         assert!(cx.debug_bounds("toggle").is_some());
     }
 
     #[gpui::test]
     fn the_collapse_button_can_be_taken_away(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "home", 2, |sidebar| {
+        let mut cx = window(cx, &told, "home", 2, |sidebar| {
             sidebar
                 .selectors(|s| s.toggle = Some("toggle".into()))
                 .metrics(|m| m.collapse_button = false)
         });
+        let cx = &mut cx;
         assert!(cx.debug_bounds("toggle").is_none());
     }
 
@@ -2515,7 +2528,8 @@ mod tests {
     #[gpui::test]
     fn a_narrow_window_shows_the_drawer_as_wide_as_the_metric_says(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "home", 2, |sidebar| sidebar.mobile_open(true));
+        let mut cx = window(cx, &told, "home", 2, |sidebar| sidebar.mobile_open(true));
+        let cx = &mut cx;
         cx.simulate_resize(size(px(500.), px(600.)));
         wait(cx, 800);
         assert_eq!(bounds(cx, "drawer").size.width, px(272.));
@@ -2524,9 +2538,10 @@ mod tests {
     #[gpui::test]
     fn the_drawer_is_as_wide_as_the_metric(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "home", 2, |sidebar| {
+        let mut cx = window(cx, &told, "home", 2, |sidebar| {
             sidebar.mobile_open(true).metrics(|m| m.drawer_width = 400.)
         });
+        let cx = &mut cx;
         cx.simulate_resize(size(px(500.), px(600.)));
         wait(cx, 800);
         assert_eq!(bounds(cx, "drawer").size.width, px(400.));
@@ -2537,9 +2552,10 @@ mod tests {
     #[gpui::test]
     fn the_tooltip_is_the_callers_face_beside_the_row(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "home", 4, |sidebar| {
+        let mut cx = window(cx, &told, "home", 4, |sidebar| {
             sidebar.tip_face(|label| div().w(px(40.)).h(px(20.)).child(label.clone()).into_any_element())
         });
+        let cx = &mut cx;
         over(cx, "row-1");
         assert!(cx.debug_bounds("tip").is_none());
         over(cx, "row-3");
@@ -2559,7 +2575,7 @@ mod tests {
     #[gpui::test]
     fn where_rows_overlap_only_the_one_on_top_takes_the_pointer(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
-        let cx = window(cx, &told, "home", 2, {
+        let mut cx = window(cx, &told, "home", 2, {
             let told = told.clone();
             move |sidebar| {
                 let told = told.clone();
@@ -2590,6 +2606,7 @@ mod tests {
                 })])
             }
         });
+        let cx = &mut cx;
         let (under, over_row) = (bounds(cx, "under"), bounds(cx, "over"));
         assert!(over_row.top() < under.bottom(), "they overlap");
         // In both, near the bottom of the row under.
@@ -2641,7 +2658,10 @@ mod tests {
     // The badges' digits are as wide as each other by OpenType's `tnum`.
     #[test]
     fn the_badges_digits_are_of_the_tnum_feature() {
-        assert_eq!(tabular_nums().tag_value_list(), [("tnum".to_string(), 1)]);
+        assert_eq!(
+            tabular_nums().tag_value_list(),
+            [(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)]
+        );
     }
 
     // The backdrop of the drawer closes it as the press lands when the metric says so, and otherwise once the press
@@ -2650,7 +2670,7 @@ mod tests {
     fn the_backdrop_closes_the_drawer_as_it_is_pressed_if_the_metric_says_so(cx: &mut TestAppContext) {
         for on_press in [false, true] {
             let told = Rc::new(Told::default());
-            let cx = window(cx, &told, "home", 2, {
+            let mut cx = window(cx, &told, "home", 2, {
                 let told = told.clone();
                 move |sidebar| {
                     let told = told.clone();
@@ -2664,6 +2684,7 @@ mod tests {
                         })
                 }
             });
+            let cx = &mut cx;
             cx.simulate_resize(size(px(500.), px(600.)));
             wait(cx, 800);
             let at = point(px(450.), px(300.));
@@ -2712,7 +2733,7 @@ mod tests {
         impl gpui::Global for Mine {}
         let told = Rc::new(Told::default());
         cx.update(|cx| cx.set_global(Mine("hello")));
-        let cx = window(cx, &told, "home", 2, |sidebar| {
+        let mut cx = window(cx, &told, "home", 2, |sidebar| {
             sidebar
                 .sections([SidebarSection::new([]).content(|_, window, cx| {
                     let word = cx.global::<Mine>().0;
@@ -2735,6 +2756,7 @@ mod tests {
                         .into_any_element()
                 })
         });
+        let cx = &mut cx;
         settle(cx);
         assert_eq!(bounds(cx, "mine-foot").size.width, px(30.));
         assert!(cx.debug_bounds("mine").is_some());
@@ -2760,7 +2782,7 @@ mod tests {
         for items in [false, true] {
             let told = Rc::new(Told::default());
             let scroll = ScrollHandle::new();
-            let cx = window(cx, &told, "home", 30, {
+            let mut cx = window(cx, &told, "home", 30, {
                 let scroll = scroll.clone();
                 move |sidebar| {
                     let sidebar = sidebar
@@ -2779,6 +2801,7 @@ mod tests {
                     ])
                 }
             });
+            let cx = &mut cx;
             let prefix = if items { "item-n" } else { "row-" };
             settle(cx);
             let muted = told.color.get().filter(|_| !items).unwrap_or_default();
@@ -2845,9 +2868,10 @@ mod tests {
         for hides in [false, true] {
             let told = Rc::new(Told::default());
             told.tip_hides.set(hides);
-            let cx = window(cx, &told, "home", 4, |sidebar| {
+            let mut cx = window(cx, &told, "home", 4, |sidebar| {
                 sidebar.tip_face(|label| div().w(px(40.)).h(px(20.)).child(label.clone()).into_any_element())
             });
+            let cx = &mut cx;
             over(cx, "row-3");
             wait(cx, 800);
             assert!(cx.debug_bounds("tip").is_some(), "shown, hides: {hides}");
@@ -2883,7 +2907,7 @@ mod tests {
     fn no_ground_nor_tooltip_shows_while_the_hover_is_off(cx: &mut TestAppContext) {
         let told = Rc::new(Told::default());
         let off = Rc::new(Cell::new(false));
-        let cx = window(cx, &told, "home", 12, {
+        let mut cx = window(cx, &told, "home", 12, {
             let off = off.clone();
             move |sidebar| {
                 sidebar
@@ -2891,6 +2915,7 @@ mod tests {
                     .tip_face(|label| div().w(px(40.)).h(px(20.)).child(label.clone()).into_any_element())
             }
         });
+        let cx = &mut cx;
         settle(cx);
         let muted = told.color.get().expect("row 8 is drawn");
         let at = bounds(cx, "row-8").center();

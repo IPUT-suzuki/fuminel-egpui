@@ -71,7 +71,7 @@ use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
     NEUTRAL_900, NEUTRAL_950, WHITE,
 };
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 
@@ -1137,6 +1137,7 @@ impl Render for Combobox {
                         .border_b_1()
                         .border_color(colors.panel_border)
                         .px_3()
+                        .input_frame(&self.search, cx)
                         .child(Icon::new(IconName::Search).size(px(16.)).color(colors.search_icon))
                         .child(
                             div()

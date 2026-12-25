@@ -54,8 +54,8 @@ use web_time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     Animation, AnimationExt, App, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle, FontWeight, Hsla,
-    IntoElement, MouseButton, ParentElement, Radians, Render, ScrollHandle, SharedString, Stateful, Styled,
-    Subscription, Task, Window, div, prelude::*, px, rgb,
+    IntoElement, ParentElement, Radians, Render, ScrollHandle, SharedString, Stateful, Styled, Subscription, Task,
+    Window, div, prelude::*, px, rgb,
 };
 
 use crate::canvas_2d;
@@ -70,7 +70,7 @@ use crate::pointer::Pointer;
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
 
@@ -590,7 +590,10 @@ impl ActivityFeed {
     }
 
     fn copy(&mut self, text: SharedString, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(text.to_string()),
+        );
         self.copied = Some(text);
         cx.notify();
         // Each copy clears what is shown as copied 2 seconds later, whatever was copied since.
@@ -707,7 +710,6 @@ impl ActivityFeed {
         let theme = cx.theme().clone();
         let focused = self.search.read(cx).is_focused(window);
         let radius = theme.rounded_lg();
-        let input = self.search.clone();
         div()
             .relative()
             .map(|field| if sm { field.w(px(224.)) } else { field.flex_1() })
@@ -725,10 +727,7 @@ impl ActivityFeed {
                     .border_color(theme.border)
                     .tw_text_xs()
                     .text_color(theme.text_primary)
-                    .cursor_text()
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        input.update(cx, |input, cx| input.focus(window, cx))
-                    })
+                    .input_frame(&self.search, cx)
                     .child(div().flex_1().min_w_0().child(self.search.clone())),
             )
             .child(

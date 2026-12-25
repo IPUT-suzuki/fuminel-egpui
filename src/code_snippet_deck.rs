@@ -52,8 +52,8 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, Bounds, ClickEvent, ClipboardItem, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla,
-    IntoElement, KeyDownEvent, KeyboardButton, MouseButton, ParentElement, Pixels, Render, SharedString, Styled,
-    Subscription, Task, Window, deferred, div, prelude::*, px, relative, rgb,
+    IntoElement, KeyDownEvent, KeyboardButton, ParentElement, Pixels, Render, SharedString, Styled, Subscription, Task,
+    Window, deferred, div, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{accepts_click, focus_visible, is_focus_visible, outline_with_border};
@@ -64,7 +64,7 @@ use crate::motion::Tween;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text::TrackedText;
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 
 type CodeBuilder = Rc<dyn Fn(&SnippetParams) -> String + 'static>;
@@ -343,7 +343,7 @@ impl CodeSnippetDeck {
     }
 
     fn copy(&mut self, code: String, window: &mut Window, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(code));
+        cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string(code));
         self.copied = true;
         self.copied_reset = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;
@@ -632,7 +632,6 @@ impl CodeSnippetDeck {
             }
             SnippetParameterType::Text => {
                 let field = self.field(&id, window, cx);
-                let focus = field.clone();
                 div()
                     .flex()
                     .items_center()
@@ -652,10 +651,7 @@ impl CodeSnippetDeck {
                             .border_color(theme.border)
                             .bg(theme.surface_raised)
                             .text_color(gpui::white())
-                            .cursor_text()
-                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                                focus.update(cx, |input, cx| input.focus(window, cx))
-                            })
+                            .input_frame(&field, cx)
                             .child(field),
                     )
                     .into_any_element()

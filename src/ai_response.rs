@@ -825,7 +825,7 @@ struct Copied {
 
 /// `useCopy`'s `copy`: puts `text` on the clipboard and shows "copied" for 1.8s.
 fn copy(state: &Entity<Copied>, text: String, cx: &mut App) {
-    cx.write_to_clipboard(ClipboardItem::new_string(text));
+    cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string(text));
     let generation = state.update(cx, |state, cx| {
         state.copied = true;
         state.generation += 1;
@@ -3239,6 +3239,7 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::Platform as _;
 
     #[test]
     fn safe_href_lets_only_safe_links_through() {
@@ -3389,12 +3390,12 @@ mod tests {
     fn response_window(
         cx: &mut gpui::TestAppContext,
         make: impl Fn() -> AIResponse + 'static,
-    ) -> &mut gpui::VisualTestContext {
+    ) -> gpui::VisualTestContext {
         let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
             draw: Rc::new(move || make().into_any_element()),
             keys: Default::default(),
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx
     }
 
@@ -3409,7 +3410,7 @@ mod tests {
     fn the_copy_button_copies_the_text_it_is_given_when_pressed(cx: &mut gpui::TestAppContext) {
         let made = Rc::new(std::cell::Cell::new(0));
         let copied = Rc::new(std::cell::Cell::new(0));
-        let cx = response_window(cx, {
+        let mut cx = response_window(cx, {
             let (made, copied) = (made.clone(), copied.clone());
             move || {
                 let (made, copied) = (made.clone(), copied.clone());
@@ -3423,10 +3424,14 @@ mod tests {
                     .child(AIResponseActions::new())
             }
         });
+        let cx = &mut cx;
         assert_eq!(made.get(), 0);
         cx.simulate_click(copy_button(), gpui::Modifiers::default());
         assert_eq!((made.get(), copied.get()), (1, 1));
-        let text = cx.read_from_clipboard().and_then(|item| item.text());
+        let text = cx
+            .platform()
+            .read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|item| item.text());
         assert_eq!(text.as_deref(), Some("made when pressed"));
     }
 
@@ -3434,7 +3439,7 @@ mod tests {
     #[gpui::test]
     fn the_copy_button_copies_the_content_without_a_text_of_its_own(cx: &mut gpui::TestAppContext) {
         for text in [None, Some("given")] {
-            let cx = response_window(cx, move || {
+            let mut cx = response_window(cx, move || {
                 let response = AIResponse::new("r").content("the content");
                 match text {
                     Some(text) => response.copy_text(text),
@@ -3442,8 +3447,12 @@ mod tests {
                 }
                 .child(AIResponseActions::new())
             });
+            let cx = &mut cx;
             cx.simulate_click(copy_button(), gpui::Modifiers::default());
-            let copied = cx.read_from_clipboard().and_then(|item| item.text());
+            let copied = cx
+                .platform()
+                .read_clipboard(gpui::ClipboardKind::Standard)
+                .and_then(|item| item.text());
             assert_eq!(copied.as_deref(), Some(text.unwrap_or("the content")));
         }
     }
@@ -3453,7 +3462,7 @@ mod tests {
     fn the_copy_button_takes_the_focus_handle_it_is_given_unless_it_may_not_be_focused(cx: &mut gpui::TestAppContext) {
         for focusable in [true, false] {
             let handle = cx.update(|cx| cx.focus_handle());
-            let window = response_window(cx, {
+            let mut window = response_window(cx, {
                 let handle = handle.clone();
                 move || {
                     AIResponse::new("r")
@@ -3471,7 +3480,7 @@ mod tests {
     // A window test finds the parts by the names it gave, and a part without a name has none.
     #[gpui::test]
     fn the_parts_are_found_by_the_names_given_to_them(cx: &mut gpui::TestAppContext) {
-        let cx = response_window(cx, || {
+        let mut cx = response_window(cx, || {
             AIResponse::new("r")
                 .model_name("Model")
                 .on_regenerate(|_, _| {})
@@ -3486,6 +3495,7 @@ mod tests {
                 .child(AIResponseHeader::new().title("Claude").timestamp("15:07"))
                 .child(AIResponseActions::new())
         });
+        let cx = &mut cx;
         let card = cx.debug_bounds("card").expect("the response is drawn");
         for name in ["speaker", "model", "time", "copy", "regenerate"] {
             let part = cx.debug_bounds(name).unwrap_or_else(|| panic!("{name} is drawn"));
@@ -3500,7 +3510,7 @@ mod tests {
     fn a_scroll_handle_given_to_a_button_follows_where_it_is_drawn(cx: &mut gpui::TestAppContext) {
         let copy = ScrollHandle::new();
         let regenerate = ScrollHandle::new();
-        let cx = response_window(cx, {
+        let mut cx = response_window(cx, {
             let (copy, regenerate) = (copy.clone(), regenerate.clone());
             move || {
                 AIResponse::new("r")
@@ -3516,6 +3526,7 @@ mod tests {
                     )
             }
         });
+        let cx = &mut cx;
         assert_eq!(Some(copy.bounds()), cx.debug_bounds("copy"));
         assert_eq!(Some(regenerate.bounds()), cx.debug_bounds("regenerate"));
         assert_ne!(copy.bounds(), regenerate.bounds());
@@ -3526,7 +3537,7 @@ mod tests {
     #[gpui::test]
     fn the_icons_a_caller_gives_get_their_size_and_the_scale_of_the_press(cx: &mut gpui::TestAppContext) {
         let seen = Rc::new(std::cell::RefCell::new(Vec::<(bool, f32, f32)>::new()));
-        let cx = response_window(cx, {
+        let mut cx = response_window(cx, {
             let seen = seen.clone();
             move || {
                 let (copy, regenerate) = (seen.clone(), seen.clone());
@@ -3543,6 +3554,7 @@ mod tests {
                 )
             }
         });
+        let cx = &mut cx;
         // Both at the metrics' icon size and unscaled while no button is pressed.
         let at_rest = seen.borrow().clone();
         assert!(!at_rest.is_empty());
@@ -3554,10 +3566,11 @@ mod tests {
         cx.simulate_mouse_move(copy_button(), None, gpui::Modifiers::default());
         cx.simulate_mouse_down(copy_button(), gpui::MouseButton::Left, gpui::Modifiers::default());
         for _ in 0..20 {
-            cx.executor().advance_clock(std::time::Duration::from_millis(20));
-            cx.run_until_parked();
+            cx.background_executor()
+                .advance_clock(std::time::Duration::from_millis(20));
+            cx.run_until_parked_with_frame();
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         // The copy button's icon is told a scale below 1 while the size stays the icon's own; the other button, not
         // pressed, is told 1.

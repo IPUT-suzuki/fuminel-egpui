@@ -11,7 +11,7 @@ use crate::motion;
 use crate::motion::Tween;
 use crate::tailwind::ROSE_500;
 use crate::tailwind::TailwindText;
-use crate::text_input::TextInput;
+use crate::text_input::{InputFrame, TextInput};
 use crate::theme::{ActiveTheme, Theme};
 
 /// The border and the focus rings of a text field's box, `transition-all duration-150` between rest, hover and
@@ -163,7 +163,6 @@ impl RenderOnce for Input {
 
         let input = self.input.clone();
         let toggle_button = toggle.then(|| {
-            let input = self.input.clone();
             let toggle_hovered = toggle_hovered.clone();
             // A `tabIndex={-1}` button: Tab passes it by, and a click focuses it, without its `focus-ring` outline
             // (a click shows no `:focus-visible`). Focused, Enter and Space click it.
@@ -208,11 +207,8 @@ impl RenderOnce for Input {
                     .tw_text_xs()
                     .text_color(theme.text_primary)
                     .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
-                    .when(!disabled, |field| field.cursor_text())
                     .on_hover(move |over, _, cx| set_hovered(&hovered, *over, cx))
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        input.update(cx, |input, cx| input.focus(window, cx))
-                    })
+                    .input_frame(&self.input, cx)
                     .child(div().flex_1().min_w_0().child(self.input.clone())),
             )
             .children(self.left_icon.map(|icon| {
@@ -277,7 +273,6 @@ impl RenderOnce for Textarea {
             cx,
         );
         let radius = theme.rounded_lg();
-        let input = self.input.clone();
         div()
             .relative()
             .w_full()
@@ -295,11 +290,8 @@ impl RenderOnce for Textarea {
                     .line_height(px(12. * 1.625))
                     .text_color(theme.text_primary)
                     .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
-                    .when(!disabled, |field| field.cursor_text())
                     .on_hover(move |over, _, cx| set_hovered(&hovered, *over, cx))
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        input.update(cx, |input, cx| input.focus(window, cx))
-                    })
+                    .input_frame(&self.input, cx)
                     .child(div().size_full().child(self.input.clone())),
             )
             .children(rings(&look, radius, &theme))

@@ -6,9 +6,7 @@ mod palette;
 
 pub use palette::*;
 
-use std::sync::Arc;
-
-use gpui::{BoxShadow, FontFeatures, Hsla, Pixels, Styled, hsla, px, relative, rems};
+use gpui::{BoxShadow, FontFeatureTag, FontFeatures, Hsla, Pixels, Styled, hsla, px, relative, rems};
 
 use crate::theme::shadow;
 
@@ -27,7 +25,7 @@ pub const BREAKPOINT_2XL: Pixels = px(1536.);
 /// as they change. Geist and JetBrains Mono have them. For a [`gpui::Font`] or a [`gpui::TextRun`] drawn by hand;
 /// an element takes [`TailwindText::tw_tabular_nums`].
 pub fn tabular_nums() -> FontFeatures {
-    FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
+    FontFeatures::new([(FontFeatureTag::expect_valid(*b"tnum"), 1)])
 }
 
 /// Tailwind's `text-*` classes, which set the font size and the line height together. GPUI's `text_xs()` and the

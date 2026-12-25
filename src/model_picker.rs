@@ -74,7 +74,7 @@ use crate::tailwind::{
     NEUTRAL_900,
 };
 use crate::text::TrackedText;
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 use crate::truncate::TruncatedText;
 use {crate::pointer, crate::tailwind::TailwindShadow};
@@ -907,7 +907,6 @@ impl ModelPicker {
                 if focused { 1. } else { 0. },
                 Tween::TAILWIND,
             );
-            let field = self.search.clone();
             let clear = (!query.is_empty()).then(|| {
                 let color = if self.clear_hovered {
                     tone(dark, rgb(NEUTRAL_700), rgb(NEUTRAL_200))
@@ -970,10 +969,7 @@ impl ModelPicker {
                         .pr_9()
                         .text_size(px(if wide { 14. } else { 16. }))
                         .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
-                        .cursor_text()
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                            field.update(cx, |input, cx| input.focus(window, cx))
-                        })
+                        .input_frame(&self.search, cx)
                         .child(
                             div()
                                 .absolute()

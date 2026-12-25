@@ -581,7 +581,10 @@ impl PaymentStatus {
             let state = state.clone();
             let transaction_id = self.transaction_id.clone();
             move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
-                cx.write_to_clipboard(ClipboardItem::new_string(transaction_id.to_string()));
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(transaction_id.to_string()),
+                );
                 let target = state.clone();
                 let task = window.spawn(cx, async move |cx| {
                     cx.background_executor().timer(Duration::from_secs(2)).await;

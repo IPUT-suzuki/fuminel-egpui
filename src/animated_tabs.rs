@@ -654,7 +654,7 @@ mod tests {
         let tabs = cx.update(|cx| cx.focus_handle());
         let keys = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let picked = std::rc::Rc::new(std::cell::RefCell::new(Vec::<SharedString>::new()));
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let (tabs, keys, picked) = (tabs.clone(), keys.clone(), picked.clone());
             move |_, _| crate::focus::Holder {
                 draw: std::rc::Rc::new(move || {
@@ -668,9 +668,10 @@ mod tests {
                 keys,
             }
         });
-        cx.run_until_parked();
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
         cx.update(|window, cx| window.focus(&tabs, cx));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
 
         cx.simulate_keystrokes("alt-right");
         assert_eq!(

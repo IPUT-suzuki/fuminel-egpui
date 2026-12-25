@@ -489,7 +489,7 @@ mod tests {
 
         for asked in [false, true] {
             let handle = cx.update(|cx| cx.focus_handle());
-            let (_, cx) = cx.add_window_view({
+            let (_, mut cx) = cx.add_window_view({
                 let handle = handle.clone();
                 move |_, _| crate::focus::Holder {
                     draw: std::rc::Rc::new(move || {
@@ -502,7 +502,8 @@ mod tests {
                     keys: Default::default(),
                 }
             });
-            cx.run_until_parked();
+            let cx = &mut cx;
+            cx.run_until_parked_with_frame();
             cx.update(|window, cx| window.focus_next(cx));
             assert_eq!(cx.update(|window, _| handle.is_focused(window)), asked);
         }

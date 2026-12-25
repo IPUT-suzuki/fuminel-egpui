@@ -65,9 +65,8 @@ use web_time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle, FontWeight,
-    HighlightStyle, Hsla, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render, ScrollHandle,
-    SharedString, Stateful, Styled, StyledText, Subscription, Task, Window, div, point, prelude::*, px, radians,
-    relative, rgb,
+    HighlightStyle, Hsla, IntoElement, ParentElement, PathPromptOptions, Render, ScrollHandle, SharedString, Stateful,
+    Styled, StyledText, Subscription, Task, Window, div, point, prelude::*, px, radians, relative, rgb,
 };
 
 use crate::focus::{accepts_click, is_focus_visible, outline, outline_with_border};
@@ -84,7 +83,7 @@ use crate::tailwind::{
     NEUTRAL_400, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500, TailwindText,
 };
 use crate::text::TrackedText;
-use crate::text_input::{TextInput, TextInputEvent};
+use crate::text_input::{InputFrame, TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::truncate::TruncatedText;
 
@@ -727,7 +726,7 @@ impl Chat {
     }
 
     fn copy(&mut self, name: String, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string(text));
         let key = name.clone();
         let reset = cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;
@@ -1822,7 +1821,6 @@ impl Chat {
             if focused { 1. } else { 0. },
             Tween::TAILWIND,
         );
-        let input = self.input.clone();
         let field = div()
             .relative()
             .w_full()
@@ -1834,10 +1832,7 @@ impl Chat {
             .map(|field| if sm { field.tw_text_sm() } else { field.tw_text_xs() })
             .line_height(relative(1.625))
             .text_color(theme.text_primary)
-            .cursor_text()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                input.update(cx, |input, cx| input.focus(window, cx))
-            })
+            .input_frame(&self.input, cx)
             .child(self.input.clone())
             // `focus-visible:ring-2`: a text field shows it whenever it has the focus.
             .when(focused, |field| {

@@ -13,7 +13,7 @@ use web_time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, App, ElementId, FontWeight, IntoElement, ParentElement, Refineable, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window, div, percentage, prelude::*, px, rgb,
+    SharedString, StyleRefinement, Styled, Window, div, prelude::*, px, rgb, turns,
 };
 
 use crate::canvas_2d;
@@ -294,7 +294,7 @@ impl RenderOnce for TextScrambleDecoder {
             icon.with_animation(
                 "spin",
                 Animation::new(Duration::from_secs(1)).repeat(),
-                |icon, delta| icon.rotate(percentage(delta)),
+                |icon, delta| icon.rotate(turns(delta)),
             )
             .into_any_element()
         } else {

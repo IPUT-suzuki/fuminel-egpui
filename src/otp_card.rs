@@ -33,6 +33,9 @@
 //! # }
 //! ```
 //!
+//! With [`OTPCard::submit`] a full row of boxes waits for a button (or Enter), so that a pasted code is not sent before
+//! it is read.
+//!
 //! # EasyUI との違い
 //!
 //! - `onComplete` の返り値（Promise）の代わりに、結果を [`OTPCard::set_status`] で伝える
@@ -49,7 +52,7 @@ use std::{
 
 use gpui::{
     App, BorderStyle, Bounds, Context, Entity, FontId, FontWeight, GlyphId, Hsla, IntoElement, PathBuilder, Pixels,
-    Render, SharedString, TextRun, Window, canvas, div, point, prelude::*, px, quad, transparent_black,
+    Render, SharedString, TextRun, WeakEntity, Window, canvas, div, point, prelude::*, px, quad, transparent_black,
 };
 use web_time::Instant;
 
@@ -131,6 +134,7 @@ pub struct OTPCard {
     length: usize,
     texts: OTPCardTexts,
     status: OTPCardStatus,
+    submit: Option<SharedString>,
     help_disabled: bool,
     orb_size: f32,
     /// Made when first needed, as [`OTPCard::length`] is known by then.
@@ -156,6 +160,7 @@ impl OTPCard {
             length: 5,
             texts: OTPCardTexts::default(),
             status: OTPCardStatus::Idle,
+            submit: None,
             help_disabled: false,
             orb_size: 204.,
             input: None,
@@ -185,7 +190,14 @@ impl OTPCard {
         self
     }
 
-    /// Runs `handler` with the code when every box is filled.
+    /// Adds a button named `label` that checks the code, in place of checking it as soon as every box is filled. It
+    /// takes a click, or Enter in a box, when every box is filled.
+    pub fn submit(mut self, label: impl Into<SharedString>) -> Self {
+        self.submit = Some(label.into());
+        self
+    }
+
+    /// Runs `handler` with the code when every box is filled, or when [`OTPCard::submit`]'s button is pressed.
     pub fn on_complete(mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
         self.on_complete = Some(Rc::new(handler));
         self
@@ -255,7 +267,7 @@ impl OTPCard {
         let look = self.look.clone();
         let length = self.length;
         // The handlers run while the boxes are being updated, and the card may disable them.
-        let (changing, completing) = (cx.weak_entity(), cx.weak_entity());
+        let (changing, completing, submitting) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
         let input = cx.new(|cx| {
             OTPInput::new(window, cx)
                 .length(length)
@@ -277,14 +289,21 @@ impl OTPCard {
                         card.update(cx, |card, cx| card.typed(cx)).ok();
                     });
                 })
-                .on_complete(move |code, window, cx| {
-                    let (card, code) = (completing.clone(), code.to_owned());
+                .on_complete(move |_, window, cx| {
+                    let card = completing.clone();
                     window.defer(cx, move |window, cx| {
-                        let handler = card.update(cx, |card, cx| card.completed(cx)).ok().flatten();
-                        if let Some(handler) = handler {
-                            handler(&code, window, cx);
+                        let waits = card.update(cx, |card, _| {
+                            card.orb.borrow_mut().push(1.);
+                            card.submit.is_some()
+                        });
+                        if waits.is_ok_and(|waits| !waits) {
+                            Self::check(&card, window, cx);
                         }
                     });
+                })
+                .on_submit(move |_, window, cx| {
+                    let card = submitting.clone();
+                    window.defer(cx, move |window, cx| Self::check(&card, window, cx));
                 })
         });
         self.input.insert(input).clone()
@@ -298,11 +317,22 @@ impl OTPCard {
         cx.notify();
     }
 
-    fn completed(&mut self, cx: &mut Context<Self>) -> Option<CodeHandler> {
-        self.orb.borrow_mut().push(1.);
-        let handler = self.on_complete.clone()?;
-        self.set_status(OTPCardStatus::Verifying, cx);
-        Some(handler)
+    /// The code, when every box is filled and it is not being checked.
+    fn ready(&self, cx: &App) -> Option<String> {
+        let code = self.input.as_ref()?.read(cx).code();
+        let waits = matches!(self.status, OTPCardStatus::Idle | OTPCardStatus::Error);
+        (waits && code.chars().count() == self.length).then_some(code)
+    }
+
+    fn check(card: &WeakEntity<Self>, window: &mut Window, cx: &mut App) {
+        let checked = card.update(cx, |card, cx| {
+            let (code, handler) = (card.ready(cx)?, card.on_complete.clone()?);
+            card.set_status(OTPCardStatus::Verifying, cx);
+            Some((code, handler))
+        });
+        if let Ok(Some((code, handler))) = checked {
+            handler(&code, window, cx);
+        }
     }
 
     fn sphere(&self, dark: bool, cx: &App) -> impl IntoElement + use<> {
@@ -449,6 +479,15 @@ impl Render for OTPCard {
                                     card.focus(window, cx);
                                 })),
                             )
+                    }))
+                    .children(self.submit.clone().map(|label| {
+                        let card = cx.weak_entity();
+                        div().mt(px(20.)).w_full().flex().flex_col().child(
+                            Button::new("otp-card-submit")
+                                .label(label)
+                                .disabled(self.ready(cx).is_none())
+                                .on_click(move |_, window, cx| Self::check(&card, window, cx)),
+                        )
                     }))
                     .children(self.on_help.clone().map(|handler| {
                         div()
@@ -741,6 +780,8 @@ fn shape(digit: usize, weight: FontWeight, window: &mut Window) -> Glyph {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestAppContext;
+
     use super::*;
 
     #[test]
@@ -752,5 +793,29 @@ mod tests {
         assert!(seen.len() > 200);
         assert!(seen.iter().all(|digit| digit.x.hypot(digit.y) < 100.));
         assert!(seen.is_sorted_by(|a, b| a.z <= b.z));
+    }
+
+    // A code that is pasted is only sent once the user asks for it.
+    #[gpui::test]
+    fn with_a_button_a_full_code_waits_for_enter(cx: &mut TestAppContext) {
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let (card, mut cx) = cx.add_window_view(|_, _| {
+            let sent = sent.clone();
+            OTPCard::new()
+                .length(3)
+                .submit("Next")
+                .on_complete(move |code, _, _| sent.borrow_mut().push(code.to_owned()))
+        });
+        let cx = &mut cx;
+        cx.run_until_parked_with_frame();
+        card.update_in(cx, |card, window, cx| card.focus(window, cx));
+        cx.simulate_input("12");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_input("3");
+        assert!(sent.borrow().is_empty());
+        assert_eq!(card.read_with(cx, |card, _| card.status()), OTPCardStatus::Idle);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(*sent.borrow(), ["123"]);
+        assert_eq!(card.read_with(cx, |card, _| card.status()), OTPCardStatus::Verifying);
     }
 }

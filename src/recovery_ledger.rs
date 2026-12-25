@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, Entity, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
-    RenderOnce, Result, SharedString, Styled, Task, Window, div, percentage, prelude::*, px, relative, rgb,
+    RenderOnce, Result, SharedString, Styled, Task, Window, div, prelude::*, px, relative, rgb, turns,
 };
 
 use crate::focus::{focus_ring, is_focus_visible, keyed_focus, outline_with_border};
@@ -384,7 +384,7 @@ fn ledger_entry(
                 .with_animation(
                     child_id(&key, "spin"),
                     Animation::new(Duration::from_secs(1)).repeat(),
-                    |icon, delta| icon.rotate(percentage(delta)),
+                    |icon, delta| icon.rotate(turns(delta)),
                 )
                 .into_any_element()
         } else {

@@ -1643,7 +1643,7 @@ impl RenderOnce for CandlestickChart {
                             return;
                         }
                         // The browser's `deltaY` is the other way round from GPUI's.
-                        let delta = f32::from(event.delta.pixel_delta(px(32.)).y) / 100.;
+                        let delta = f32::from(event.delta.pixel_delta(px(32.), window.viewport_size()).y) / 100.;
                         if delta == 0. {
                             return;
                         }

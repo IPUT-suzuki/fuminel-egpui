@@ -631,7 +631,7 @@ mod tests {
         let keys: Rc<RefCell<Vec<String>>> = Default::default();
         let outer: Rc<RefCell<Vec<String>>> = Default::default();
         let handle: Rc<RefCell<Option<FocusHandle>>> = Default::default();
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let (keys, outer, handle) = (keys.clone(), outer.clone(), handle.clone());
             move |_, cx| {
                 *handle.borrow_mut() = Some(cx.focus_handle());
@@ -654,9 +654,10 @@ mod tests {
                 }
             }
         });
+        let cx = &mut cx;
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         let focus = handle.borrow().clone().unwrap();
         cx.update(|window, cx| window.focus(&focus, cx));

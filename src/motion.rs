@@ -669,6 +669,7 @@ pub fn mix_css(a: impl Into<Hsla>, b: impl Into<Hsla>, t: f32) -> Hsla {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::TestBackgroundExecutorExt as _;
 
     // Measured on easyui.site's Expandable Search: its border's red, from #1F1F1F to #4A4A4A, frame by frame. Mixing in
     // linear light, as framer-motion's own `mix` reads, gives 44, 58, 66 and 72 instead.
@@ -771,14 +772,15 @@ mod tests {
         let target = Rc::new(Cell::new(0.));
         let color = Rc::new(Cell::new(gpui::black()));
         let drawn = Rc::new(Cell::new((0., gpui::black())));
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let (target, color, drawn) = (target.clone(), color.clone(), drawn.clone());
             move |_, _| Probe { target, color, drawn }
         });
+        let cx = &mut cx;
         let draw = |cx: &mut gpui::VisualTestContext| {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         };
         draw(cx);
         assert_eq!(drawn.get(), (0., gpui::black()));
@@ -787,12 +789,12 @@ mod tests {
         draw(cx);
         // Set off, and nothing has gone by on the test's clock.
         assert_eq!(drawn.get(), (0., gpui::black()));
-        cx.executor().advance_clock(Duration::from_millis(60));
+        cx.background_executor().advance_clock(Duration::from_millis(60));
         draw(cx);
         let (value, shade) = drawn.get();
         assert!(value > 0. && value < 1.2, "{value}");
         assert!(shade.l > 0. && shade.l < 1., "{shade:?}");
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.background_executor().advance_clock(Duration::from_secs(2));
         draw(cx);
         assert_eq!(drawn.get(), (1., gpui::white()));
     }

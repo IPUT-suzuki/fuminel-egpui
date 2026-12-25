@@ -72,7 +72,8 @@ jobs:
       - name: test
         run: cargo test --locked
 
-  # What `cargo publish` would upload builds on its own: the files `include` of Cargo.toml leaves in, and nothing else.
+  # What `cargo publish` would upload can be packed. It is not built: the published gpui is older than the one
+  # `[patch.crates-io]` uses. Drop `--no-verify` when a gpui that new is published.
   package:
     name: package
     runs-on: ubuntu-latest
@@ -85,4 +86,4 @@ jobs:
         with:
           key: package
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo package --locked
+      - run: cargo package --locked --no-verify

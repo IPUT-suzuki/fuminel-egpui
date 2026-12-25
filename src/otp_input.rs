@@ -658,7 +658,7 @@ impl Render for OTPInput {
                     window.prevent_default();
                 })
                 .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                    right.update(cx, |input, cx| input.menu_down(event, window, cx));
+                    right.update(cx, |input, cx| input.open_menu(event, window, cx));
                 })
                 .child(input.clone());
             let digit = match &selectors.boxes {

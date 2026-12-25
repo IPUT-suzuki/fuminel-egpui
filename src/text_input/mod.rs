@@ -90,12 +90,13 @@
 //! A component whose box is larger than the field makes the whole box part of it with [`InputFrame::input_frame`], so
 //! a press on its icon or padding is a press on the text.
 //!
-//! The right button takes the focus too, and moves the cursor unless it goes down on the selection, so that a menu the
-//! system opens for a text field, as a browser does, acts there.
+//! The right button on such a box opens a menu to cut, copy, paste and select all ([`TextMenuLabels`] names them). While
+//! it is open, the field counts as focused. A browser may ask the user before it lets the menu paste.
 
 mod buffer;
 mod element;
 mod history;
+mod menu;
 
 use std::ops::Range;
 use std::time::Duration;
@@ -111,6 +112,7 @@ use crate::theme::ActiveTheme;
 use buffer::TextBuffer;
 use element::{Layout, PaintMetrics, TextElement};
 pub use history::TextHistory;
+pub use menu::TextMenuLabels;
 
 /// What a [`TextInput`] tells its owner. Subscribe to it with `cx.subscribe(&input, …)` or
 /// `cx.subscribe_in(&input, window, …)`.
@@ -202,6 +204,12 @@ pub struct TextInput {
     cursor_visible: bool,
     blink_epoch: usize,
     blink: Option<Task<()>>,
+    /// Where the menu of the right button is open.
+    menu: Option<Point<Pixels>>,
+    /// Whether text chosen to be pasted from the menu is on its way.
+    pasting: bool,
+    /// Whether the field lost the focus to its menu, which its owner was not told.
+    blur_held: bool,
     _subscriptions: [Subscription; 3],
 }
 
@@ -220,14 +228,20 @@ impl TextInput {
         let subscriptions = [
             cx.on_focus(&focus, window, |this, _, cx| {
                 this.start_blink(cx);
-                cx.emit(TextInputEvent::Focus);
+                if !std::mem::take(&mut this.blur_held) {
+                    cx.emit(TextInputEvent::Focus);
+                }
             }),
             cx.on_blur(&focus, window, |this, _, cx| {
                 this.blink = None;
                 this.selecting = false;
                 this.buffer.unmark_text();
                 this.record();
-                cx.emit(TextInputEvent::Blur);
+                if this.menu.is_some() || this.pasting {
+                    this.blur_held = true;
+                } else {
+                    cx.emit(TextInputEvent::Blur);
+                }
                 cx.notify();
             }),
             // Before the key is dispatched: Tab stops there (`focus::tab`), so a keystroke observer would not see it.
@@ -277,6 +291,9 @@ impl TextInput {
             cursor_visible: true,
             blink_epoch: 0,
             blink: None,
+            menu: None,
+            pasting: false,
+            blur_held: false,
             _subscriptions: subscriptions,
         }
     }
@@ -638,9 +655,9 @@ impl TextInput {
         self.buffer.is_composing()
     }
 
-    /// Whether the field has the focus.
+    /// Whether the field, or the menu the right button opened on it, has the focus.
     pub fn is_focused(&self, window: &Window) -> bool {
-        self.focus.is_focused(window)
+        self.menu.is_some() || self.focus.is_focused(window)
     }
 
     /// Gives the field the focus (React's `ref.focus()`).
@@ -756,7 +773,7 @@ impl TextInput {
     /// browser selects all of an `<input>` that Tab moves the focus to; a click or `focus()` keeps the selection. This
     /// is checked as the field is painted, not in `on_focus`: GPUI tells focus changes only while the window is active.
     pub(super) fn select_on_tab_focus(&mut self, window: &Window, cx: &App) {
-        let focused = self.focus.is_focused(window);
+        let focused = self.is_focused(window);
         if focused
             && !self.focused_before
             && self.key_last
@@ -1097,24 +1114,6 @@ impl TextInput {
         }
     }
 
-    /// The right button: the system's menu acts on the selection, or where the cursor is put.
-    pub(crate) fn menu_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.disabled {
-            return;
-        }
-        window.focus(&self.focus, cx);
-        self.ensure_layout(window);
-        let selected = self.buffer.selected_range();
-        let at = self.offset_at(event.position).map(|(offset, _)| offset);
-        if !at.is_some_and(|at| !selected.is_empty() && (selected.start..=selected.end).contains(&at)) {
-            self.history.end_step();
-            self.mouse_to(event.position, false, cx);
-        }
-        // A parent would take the focus, or open a menu of its own.
-        window.prevent_default();
-        cx.stop_propagation();
-    }
-
     fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
         self.selecting = false;
     }
@@ -1273,7 +1272,7 @@ impl gpui::EntityInputHandler for TextInput {
 pub trait InputFrame: InteractiveElement + Styled {
     /// Makes a press anywhere in this box a press on `input`, as on the padding of a browser's `<input>`: it takes the
     /// focus, and the cursor goes to the closest character. What takes the press for itself in the box, such as a
-    /// button, keeps it.
+    /// button, keeps it. The right button opens the field's menu.
     fn input_frame(self, input: &Entity<TextInput>, cx: &App) -> Self {
         if input.read(cx).disabled {
             return self;
@@ -1282,7 +1281,7 @@ pub trait InputFrame: InteractiveElement + Styled {
         let right = input.clone();
         self.cursor_text()
             .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                right.update(cx, |input, cx| input.menu_down(event, window, cx));
+                right.update(cx, |input, cx| input.open_menu(event, window, cx));
             })
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                 // The field itself, or a button in the box, took it.
@@ -1309,7 +1308,6 @@ impl Render for TextInput {
             .when(!self.disabled, |field| field.cursor(CursorStyle::IBeam))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
-            .on_mouse_down(MouseButton::Right, cx.listener(Self::menu_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_move(cx.listener(Self::mouse_move))
@@ -1333,6 +1331,7 @@ impl Render for TextInput {
                 }
             })
             .child(TextElement::new(cx.entity()))
+            .children(self.render_menu(cx))
     }
 }
 
@@ -1396,25 +1395,51 @@ mod tests {
                 assert_eq!(input.cursor(), cursor);
             });
         }
-        // The right button leaves a selection it is pressed on, and moves the cursor elsewhere.
-        for (selected, cursor) in [(true, 3), (false, 0)] {
-            view.update_in(cx, |view, _, cx| {
-                view.input.update(cx, |input, cx| {
-                    input.move_to_end(cx);
-                    if selected {
-                        input.select_all(cx);
-                    }
-                });
-            });
-            cx.simulate_mouse_down(left, MouseButton::Right, Modifiers::default());
-            view.update_in(cx, |view, window, cx| {
-                let input = view.input.read(cx);
-                assert!(input.is_focused(window));
-                assert_eq!(input.cursor(), cursor);
-                assert_eq!(input.selected_text().is_some(), selected);
-            });
-        }
         cx.simulate_click(button, Modifiers::default());
         view.update_in(cx, |view, window, _| assert!(view.button.is_focused(window)));
+    }
+
+    // An owner that closes the field when it loses the focus, as a name being changed does, would close the menu too.
+    #[gpui::test]
+    fn the_menu_of_the_right_button_keeps_the_field_focused(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| cx.set_global(crate::theme::Theme::light()));
+        let (view, mut cx) = cx.add_window_view(|window, cx| Framed {
+            focus: cx.focus_handle(),
+            button: cx.focus_handle(),
+            input: cx.new(|cx| TextInput::new(window, cx).default_value("abc")),
+        });
+        let cx = &mut cx;
+        let input = view.read_with(cx, |view, _| view.input.clone());
+        let blurs = std::rc::Rc::new(std::cell::Cell::new(0));
+        let _events = cx.update(|_, cx| {
+            let blurs = blurs.clone();
+            cx.subscribe(&input, move |_, event, _| {
+                if *event == TextInputEvent::Blur {
+                    blurs.set(blurs.get() + 1);
+                }
+            })
+        });
+        let frame = cx.debug_bounds("frame").unwrap();
+        let left = gpui::point(frame.left() + px(3.), frame.center().y);
+        let press = |cx: &mut gpui::VisualTestContext| {
+            cx.simulate_mouse_down(left, MouseButton::Right, Modifiers::default());
+            cx.simulate_mouse_up(left, MouseButton::Right, Modifiers::default());
+            cx.run_until_parked();
+        };
+        // "Cut" and "Copy" have nothing to act on, so ↓ comes to "Paste" first.
+        cx.update(|_, cx| {
+            cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string("de".into()));
+        });
+        press(cx);
+        assert!(cx.update(|window, cx| input.read(cx).is_focused(window)));
+        cx.simulate_keystrokes("down enter");
+        input.read_with(cx, |input, _| assert_eq!(input.value(), "deabc"));
+        // On the selection, which stays: "Cut" is first.
+        input.update(cx, |input, cx| input.select_all(cx));
+        press(cx);
+        cx.simulate_keystrokes("down enter");
+        input.read_with(cx, |input, _| assert_eq!(input.value(), ""));
+        assert_eq!(blurs.get(), 0);
+        assert!(cx.update(|window, cx| input.read(cx).focus.is_focused(window)));
     }
 }

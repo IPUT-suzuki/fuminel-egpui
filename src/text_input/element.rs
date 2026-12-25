@@ -309,7 +309,7 @@ impl Element for TextElement {
             return (window.request_layout(style, [], cx), Measured::default());
         }
         let colors = input.colors(window, cx);
-        let focused = input.focus.is_focused(window);
+        let focused = input.is_focused(window);
         let (text, runs, _) = input.runs(window.text_style().font(), &colors, focused);
         let font_size = window.text_style().font_size.to_pixels(window.rem_size());
         let measured = Measured::default();
@@ -343,7 +343,7 @@ impl Element for TextElement {
     ) -> Self::PrepaintState {
         self.input.update(cx, |input, cx| input.select_on_tab_focus(window, cx));
         let input = self.input.read(cx);
-        let focused = input.focus.is_focused(window);
+        let focused = input.is_focused(window);
         let multiline = input.buffer.is_multiline();
         let colors = input.colors(window, cx);
         let style = window.text_style();

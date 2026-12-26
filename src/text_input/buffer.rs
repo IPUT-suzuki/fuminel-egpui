@@ -3,12 +3,12 @@
 //!
 //! Adapted from Gasho.GPUI's `text_edit.rs` (4rtofl, MPL-2.0).
 
-use std::ops::Range;
+use std::{cell::Cell, ops::Range};
 
 /// The text of a field, its selection and the IME's text not committed yet.
 ///
 /// Offsets inside are UTF-8 bytes, always on a character boundary; those from and to the IME are UTF-16 units.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct TextBuffer {
     text: String,
     selected_range: Range<usize>,
@@ -19,6 +19,16 @@ pub(crate) struct TextBuffer {
     multiline: bool,
     /// HTML's `maxlength`: the most UTF-16 units typing, pasting and the IME may make the text.
     max_length: Option<usize>,
+    /// The place looked up last, on a character boundary of the text. The next one is counted from it: the IME asks
+    /// about places close to each other, many times a frame, and a long text is slow to count from its start.
+    last_place: Cell<Place>,
+}
+
+/// One place in the text, in both units.
+#[derive(Debug, Clone, Copy, Default)]
+struct Place {
+    utf8: usize,
+    utf16: usize,
 }
 
 impl TextBuffer {
@@ -87,30 +97,45 @@ impl TextBuffer {
 
     /// The UTF-8 offset of a UTF-16 one: back to the start of the character it falls in, and to the end past it.
     pub fn offset_from_utf16(&self, offset: usize) -> usize {
-        let mut utf8 = 0;
-        let mut utf16 = 0;
-        for c in self.text.chars() {
-            if utf16 + c.len_utf16() > offset {
-                return utf8;
-            }
-            utf16 += c.len_utf16();
-            utf8 += c.len_utf8();
-        }
-        utf8
+        self.place(|at| at.utf16 > offset).utf8
     }
 
     /// The UTF-16 offset of a UTF-8 one: back to the start of the character it falls in, and to the end past it.
     pub fn offset_to_utf16(&self, offset: usize) -> usize {
-        let mut utf8 = 0;
-        let mut utf16 = 0;
-        for c in self.text.chars() {
-            if utf8 + c.len_utf8() > offset {
-                return utf16;
+        self.place(|at| at.utf8 > offset).utf16
+    }
+
+    /// The last character boundary that is not `past` what is looked for.
+    fn place(&self, past: impl Fn(Place) -> bool) -> Place {
+        let mut at = self.last_place.get();
+        for c in self.text[..at.utf8].chars().rev() {
+            if !past(at) {
+                break;
             }
-            utf8 += c.len_utf8();
-            utf16 += c.len_utf16();
+            at.utf8 -= c.len_utf8();
+            at.utf16 -= c.len_utf16();
         }
-        utf16
+        for c in self.text[at.utf8..].chars() {
+            let next = Place {
+                utf8: at.utf8 + c.len_utf8(),
+                utf16: at.utf16 + c.len_utf16(),
+            };
+            if past(next) {
+                break;
+            }
+            at = next;
+        }
+        self.last_place.set(at);
+        at
+    }
+
+    /// Puts `new` in place of `range` in the text. Every edit of a part goes through here, so that the place looked up
+    /// last stays right.
+    fn splice(&mut self, range: Range<usize>, new: &str) {
+        if self.last_place.get().utf8 > range.start {
+            self.place(|at| at.utf8 > range.start);
+        }
+        self.text.replace_range(range, new);
     }
 
     pub fn range_from_utf16(&self, range: &Range<usize>) -> Range<usize> {
@@ -135,7 +160,7 @@ impl TextBuffer {
     pub fn replace_text_in_range(&mut self, range_utf16: Option<Range<usize>>, new_text: &str) {
         let range = self.target(range_utf16);
         let new_text = self.limit(&range, &self.clean(new_text));
-        self.text.replace_range(range.clone(), &new_text);
+        self.splice(range.clone(), &new_text);
         self.collapse(range.start + new_text.len());
         self.marked_range = None;
     }
@@ -152,7 +177,7 @@ impl TextBuffer {
     ) {
         let range = self.target(range_utf16);
         let new_text = self.clean(new_text);
-        self.text.replace_range(range.clone(), &new_text);
+        self.splice(range.clone(), &new_text);
         let start = range.start;
         self.marked_range = (!new_text.is_empty()).then(|| start..start + new_text.len());
         let within = |offset: usize| {
@@ -179,9 +204,9 @@ impl TextBuffer {
     pub fn unmark_text(&mut self) {
         if let Some(marked) = self.marked_range.take() {
             let composed = self.text[marked.clone()].to_owned();
-            self.text.replace_range(marked.clone(), "");
+            self.splice(marked.clone(), "");
             let kept = self.limit(&(marked.start..marked.start), &composed);
-            self.text.insert_str(marked.start, &kept);
+            self.splice(marked.start..marked.start, &kept);
             let cursor = self.cursor().min(marked.start + kept.len());
             self.collapse(cursor);
         }
@@ -337,7 +362,7 @@ impl TextBuffer {
     pub fn insert(&mut self, text: &str) {
         let range = self.selected_range.clone();
         let text = self.limit(&range, &self.clean(text));
-        self.text.replace_range(range.clone(), &text);
+        self.splice(range.clone(), &text);
         self.collapse(range.start + text.len());
         self.marked_range = None;
     }
@@ -346,6 +371,7 @@ impl TextBuffer {
     /// `<input>`'s value does not.
     pub fn set_text(&mut self, text: &str) {
         self.text = self.clean(text);
+        self.last_place.take();
         self.collapse(self.text.len());
         self.marked_range = None;
     }
@@ -353,7 +379,7 @@ impl TextBuffer {
     /// Puts `new` in place of `range`, keeping the selection on the text around it. What was selected in `range` ends
     /// up after `new`.
     pub fn replace_around_cursor(&mut self, range: Range<usize>, new: &str) {
-        self.text.replace_range(range.clone(), new);
+        self.splice(range.clone(), new);
         let moved = |at: usize| {
             if at <= range.start {
                 at
@@ -503,6 +529,46 @@ mod tests {
         assert_eq!(buffer.offset_from_utf16(4), 8);
         assert_eq!(buffer.offset_to_utf16(8), 4);
         assert_eq!(buffer.offset_to_utf16(9), 5);
+    }
+
+    // Places are counted from the one looked up last, so they must come out right in any order and after any edit.
+    #[test]
+    fn utf16_offsets_stay_right_in_any_order_and_after_edits() {
+        fn check(buffer: &TextBuffer) {
+            let text = buffer.text();
+            let places: Vec<_> = (0..=text.len())
+                .filter(|&at| text.is_char_boundary(at))
+                .map(|at| (at, text[..at].encode_utf16().count()))
+                .collect();
+            for &(from, _) in &places {
+                for &(utf8, utf16) in &places {
+                    buffer.offset_to_utf16(from);
+                    assert_eq!(buffer.offset_to_utf16(utf8), utf16);
+                    buffer.offset_to_utf16(from);
+                    assert_eq!(buffer.offset_from_utf16(utf16), utf8);
+                }
+            }
+            // Leaves the end looked up last, which the next edit moves.
+            assert_eq!(buffer.offset_from_utf16(usize::MAX), text.len());
+        }
+
+        let mut buffer = buffer("aあ😀b二😀c");
+        check(&buffer);
+        buffer.replace_and_mark_text_in_range(Some(1..4), "にほ😀", None);
+        check(&buffer);
+        buffer.replace_and_mark_text_in_range(None, "日", None);
+        check(&buffer);
+        buffer.unmark_text();
+        check(&buffer);
+        buffer.replace_text_in_range(Some(0..1), "😀é");
+        check(&buffer);
+        buffer.move_to(0, false);
+        buffer.delete();
+        check(&buffer);
+        buffer.replace_around_cursor(0..2, "𠮟る");
+        check(&buffer);
+        buffer.set_text("あ");
+        check(&buffer);
     }
 
     #[test]

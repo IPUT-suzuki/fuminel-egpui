@@ -1,0 +1,476 @@
+use std::cell::RefCell;
+
+use gpui::{
+    AppContext as _, Entity, EntityInputHandler, Modifiers, MouseButton, ParentElement, Render, Styled, TestAppContext,
+    VisualTestContext, div, point, relative,
+};
+
+use super::*;
+use page::Pos;
+
+struct Host(Entity<PageEditor>);
+
+impl Render for Host {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .text_size(px(16.))
+            .line_height(relative(1.5))
+            .child(self.0.clone())
+    }
+}
+
+type Events = Rc<RefCell<Vec<PageEditorEvent>>>;
+
+/// An editor of a page written as Markdown, with the focus, and what it tells.
+fn open(text: &str, cx: &mut TestAppContext) -> (Entity<PageEditor>, Events, VisualTestContext) {
+    open_with(text, |editor| editor, cx)
+}
+
+fn open_with(
+    text: &str,
+    build: impl FnOnce(PageEditor) -> PageEditor,
+    cx: &mut TestAppContext,
+) -> (Entity<PageEditor>, Events, VisualTestContext) {
+    let blocks = markdown::read(text);
+    cx.update(|cx| cx.set_global(crate::theme::Theme::light()));
+    let (host, mut cx) = cx.add_window_view(|window, cx| {
+        Host(cx.new(|cx| {
+            let editor = PageEditor::new(window, cx)
+                .hint_editing(true)
+                .image(|_, _, _| div().h(px(50.)));
+            let mut editor = build(editor);
+            editor.set_blocks(blocks, cx);
+            editor
+        }))
+    });
+    let editor = host.read_with(&cx, |host, _| host.0.clone());
+    let events = Events::default();
+    cx.update(|window, cx| {
+        let events = events.clone();
+        cx.subscribe(&editor, move |_, event: &PageEditorEvent, _| {
+            events.borrow_mut().push(event.clone());
+        })
+        .detach();
+        window.activate_window();
+        editor.update(cx, |editor, cx| editor.focus(window, cx));
+    });
+    cx.run_until_parked();
+    (editor, events, cx)
+}
+
+fn text(editor: &Entity<PageEditor>, cx: &VisualTestContext) -> String {
+    editor.read_with(cx, |editor, _| markdown::write(editor.blocks()))
+}
+
+/// Draws the page as it is now.
+fn draw(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+fn put(editor: &Entity<PageEditor>, pos: Pos, cx: &mut VisualTestContext) {
+    editor.update(cx, |editor, cx| editor.act(cx, |page| page.select(pos, false)));
+    draw(cx);
+}
+
+fn cell(block: usize, row: usize, column: usize) -> Pos {
+    Pos {
+        block,
+        field: Field::Cell(row, column),
+        offset: 0,
+    }
+}
+
+/// Where a place was painted: the middle of its line.
+fn point_of(editor: &Entity<PageEditor>, pos: Pos, cx: &mut VisualTestContext) -> Point<Pixels> {
+    draw(cx);
+    editor.read_with(cx, |editor, _| {
+        let (at, height) = editor.below(pos).unwrap();
+        at + point(px(0.), -height / 2.)
+    })
+}
+
+fn grip_of(editor: &Entity<PageEditor>, block: usize, cx: &mut VisualTestContext) -> Point<Pixels> {
+    draw(cx);
+    let row = editor.read_with(cx, |editor, _| {
+        editor.rows_in_view().find(|(row, _)| *row == block).unwrap().1
+    });
+    let left = editor.read_with(cx, |editor, _| editor.frame.as_ref().unwrap().left);
+    point(left - px(18.), row.center().y)
+}
+
+fn drag(from: Point<Pixels>, to: Point<Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_slash_lists_what_can_be_put_in(cx: &mut TestAppContext) {
+    let (editor, events, mut cx) = open("a", cx);
+    let cx = &mut cx;
+    cx.simulate_keystrokes("end enter");
+    cx.simulate_input("/h2");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("題");
+    assert_eq!(text(&editor, cx), "a\n## 題");
+    // Moved along, and closed: then Enter is only Enter.
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("／");
+    cx.simulate_keystrokes("down down down down enter");
+    cx.simulate_input("b /");
+    cx.simulate_keystrokes("escape enter");
+    assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- ");
+    // After a digit, a slash is only a slash.
+    cx.simulate_input("1/");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- 1/\n- ");
+    // An image is the owner's to choose.
+    events.borrow_mut().clear();
+    cx.simulate_input("/image");
+    cx.simulate_keystrokes("enter");
+    assert!(events.borrow().contains(&PageEditorEvent::PickImage));
+    editor.update(cx, |editor, cx| editor.insert_image("key", cx));
+    assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- 1/\n![](key)\n");
+}
+
+// The keys of the list are the IME's while it composes what narrows it.
+#[gpui::test]
+fn the_list_narrows_while_the_ime_composes(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("", cx);
+    let cx = &mut cx;
+    let compose = |text: &str, cx: &mut VisualTestContext| {
+        editor.update_in(cx, |editor, window, cx| {
+            editor.replace_and_mark_text_in_range(None, text, None, window, cx);
+        });
+        cx.run_until_parked();
+    };
+    compose("／", cx);
+    assert!(editor.read_with(cx, |editor, _| editor.slash.is_some()));
+    compose("／ひょう", cx);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(text(&editor, cx), "／ひょう");
+    editor.update_in(cx, |editor, window, cx| {
+        editor.replace_text_in_range(None, "／表", window, cx);
+        editor.unmark_text(window, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    editor.read_with(cx, |editor, _| {
+        assert!(matches!(&editor.blocks()[0].kind, BlockKind::Table { rows } if rows.len() == 3));
+        assert_eq!(editor.page.head(), cell(0, 0, 0));
+    });
+}
+
+#[gpui::test]
+fn the_ime_is_told_where_it_writes_in_every_kind_of_row(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open(
+        "a\n# a\n- a\n1. a\n- [ ] a\n> a\n| a | b |\n| --- | --- |\n| c | d |",
+        cx,
+    );
+    let cx = &mut cx;
+    editor.update(cx, |editor, cx| {
+        let mut blocks = editor.blocks().to_vec();
+        blocks.push(Block::new(BlockKind::Property { name: "n".into() }, "v"));
+        blocks.push(Block::new(BlockKind::Image { key: "k".into() }, "c"));
+        editor.set_blocks(blocks, cx);
+    });
+    cx.run_until_parked();
+    let count = editor.read_with(cx, |editor, _| editor.blocks().len());
+    for block in 0..count {
+        for field in editor.read_with(cx, |editor, _| editor.blocks()[block].fields()) {
+            put(
+                &editor,
+                Pos {
+                    block,
+                    field,
+                    offset: 0,
+                },
+                cx,
+            );
+            let bounds = |range: Range<usize>, cx: &mut VisualTestContext| {
+                editor
+                    .update_in(cx, |editor, window, cx| {
+                        editor.bounds_for_range(range, Bounds::default(), window, cx)
+                    })
+                    .unwrap()
+            };
+            let start = bounds(0..0, cx);
+            let place = point_of(
+                &editor,
+                Pos {
+                    block,
+                    field,
+                    offset: 0,
+                },
+                cx,
+            );
+            assert!((start.center().y - place.y).abs() < px(1.) && start.left() == place.x);
+            // It follows what is composed at once, before the next paint, and after it.
+            editor.update_in(cx, |editor, window, cx| {
+                editor.replace_and_mark_text_in_range(None, "かな", None, window, cx);
+                let end = editor.bounds_for_range(2..2, Bounds::default(), window, cx).unwrap();
+                assert!(
+                    end.left() > start.left() && end.top() == start.top(),
+                    "{block} {field:?}"
+                );
+                assert_eq!(editor.marked_text_range(window, cx), Some(0..2));
+            });
+            cx.run_until_parked();
+            assert!(bounds(2..2, cx).left() > start.left());
+            editor.update_in(cx, |editor, window, cx| {
+                editor.replace_text_in_range(None, "仮名", window, cx);
+                editor.unmark_text(window, cx);
+            });
+            cx.run_until_parked();
+            assert!(editor.read_with(cx, |editor, _| editor.page.text_of(block, field).starts_with("仮名")));
+        }
+    }
+}
+
+#[gpui::test]
+fn a_press_beside_and_below_the_rows_writes_in_them(cx: &mut TestAppContext) {
+    let (editor, events, mut cx) = open("abc\n- de", cx);
+    let cx = &mut cx;
+    cx.update(|window, cx| window.blur(cx));
+    let right = point(px(5000.), point_of(&editor, Pos::text(0, 0), cx).y);
+    let right = point(cx.update(|window, _| window.viewport_size().width) - px(2.), right.y);
+    for (at, pos) in [
+        (right, Pos::text(0, 3)),
+        (point(px(2.), right.y), Pos::text(0, 0)),
+        (point(px(300.), px(500.)), Pos::text(1, 2)),
+    ] {
+        // The handle takes a press on itself.
+        let at = if at.x == px(2.) { point_of(&editor, pos, cx) } else { at };
+        cx.simulate_click(at, Modifiers::default());
+        assert_eq!(editor.read_with(cx, |editor, _| editor.page.head()), pos);
+    }
+    assert!(cx.update(|window, cx| editor.read(cx).is_focused(window)));
+    cx.run_until_parked();
+    assert!(events.borrow().contains(&PageEditorEvent::Focus));
+}
+
+#[gpui::test]
+fn the_mouse_and_the_arrows_select_across_rows(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("abc\ndef\nghi", cx);
+    let cx = &mut cx;
+    let (from, to) = (
+        point_of(&editor, Pos::text(0, 1), cx),
+        point_of(&editor, Pos::text(2, 2), cx),
+    );
+    drag(from, to, cx);
+    let copied =
+        |cx: &VisualTestContext| editor.read_with(cx, |editor, _| markdown::write(&editor.page.selected_blocks()));
+    assert_eq!(copied(cx), "bc\ndef\ngh");
+    cx.simulate_keystrokes("shift-up");
+    assert_eq!(copied(cx), "bc\nde");
+    cx.simulate_keystrokes("down");
+    assert_eq!(editor.read_with(cx, |editor, _| editor.page.head()), Pos::text(2, 2));
+    // Copied and pasted, with a color that its text has not.
+    let blue = LineStyle::Color(LineColor::Blue);
+    let all = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
+    cx.simulate_keystrokes(&format!("{all}-a"));
+    editor.update(cx, |editor, cx| editor.change(cx, |page| page.toggle_style(&blue)));
+    cx.simulate_keystrokes(&format!("{all}-c end enter {all}-v"));
+    editor.read_with(cx, |editor, _| {
+        let blocks = editor.blocks();
+        assert_eq!(blocks.len(), 6);
+        assert_eq!(blocks[3..], blocks[..3]);
+        assert!(blocks[5].line.has(&(0..3), &blue));
+    });
+}
+
+#[gpui::test]
+fn the_handle_moves_rows_and_opens_their_menu(cx: &mut TestAppContext) {
+    let (editor, events, mut cx) = open("a\nb\nc\nd", cx);
+    let cx = &mut cx;
+    drag(
+        grip_of(&editor, 0, cx),
+        grip_of(&editor, 2, cx) + point(px(0.), px(8.)),
+        cx,
+    );
+    assert_eq!(text(&editor, cx), "b\nc\na\nd");
+    // The menu of the row: "Turn into" is first, then the hint, "Duplicate" and "Delete".
+    let grip = grip_of(&editor, 0, cx);
+    events.borrow_mut().clear();
+    cx.simulate_click(grip, Modifiers::default());
+    draw(cx);
+    cx.simulate_keystrokes("down down enter");
+    cx.run_until_parked();
+    editor.read_with(cx, |editor, _| {
+        assert_eq!(
+            (editor.blocks()[0].hint.as_str(), editor.blocks()[0].line.text.as_str()),
+            ("b", "")
+        );
+        assert!(editor.can_undo());
+    });
+    assert_eq!(*events.borrow(), [PageEditorEvent::Change]);
+    cx.simulate_click(grip, Modifiers::default());
+    draw(cx);
+    cx.simulate_keystrokes("down down enter");
+    cx.run_until_parked();
+    assert_eq!(text(&editor, cx), "b\nc\na\nd");
+    assert!(cx.update(|window, cx| editor.read(cx).focus.is_focused(window)));
+}
+
+#[gpui::test]
+fn a_press_on_a_link_opens_it_and_a_drag_does_not(cx: &mut TestAppContext) {
+    let (editor, events, mut cx) = open("ab[cd](to)ef", cx);
+    let cx = &mut cx;
+    let inside = point_of(&editor, Pos::text(0, 3), cx) - point(px(2.), px(0.));
+    cx.simulate_click(inside, Modifiers::default());
+    assert_eq!(events.borrow().last(), Some(&PageEditorEvent::OpenLink("to".into())));
+    events.borrow_mut().clear();
+    drag(inside, point_of(&editor, Pos::text(0, 6), cx), cx);
+    let before = point_of(&editor, Pos::text(0, 1), cx);
+    cx.simulate_click(before, Modifiers::default());
+    assert_eq!(*events.borrow(), []);
+}
+
+#[gpui::test]
+fn a_page_that_can_only_be_read_is_not_changed(cx: &mut TestAppContext) {
+    let (editor, events, mut cx) = open("- [ ] a\nb", cx);
+    let cx = &mut cx;
+    editor.update(cx, |editor, cx| editor.set_read_only(true, cx));
+    cx.run_until_parked();
+    events.borrow_mut().clear();
+    cx.simulate_input("x/");
+    cx.simulate_keystrokes("enter backspace delete tab ctrl-b shift-down");
+    let grip = grip_of(&editor, 0, cx);
+    cx.simulate_click(grip, Modifiers::default());
+    editor.update(cx, |editor, cx| {
+        editor.undo(cx);
+        editor.insert_image("k", cx);
+        editor.set_link("to", cx);
+    });
+    assert_eq!(text(&editor, cx), "- [ ] a\nb");
+    assert!(!events.borrow().contains(&PageEditorEvent::Change));
+}
+
+// Only the rows in view are laid out, and the cursor is kept in view.
+#[gpui::test]
+fn a_long_page_lays_out_only_what_is_in_view(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open(&vec!["あいうえお"; 2000].join("\n"), cx);
+    let cx = &mut cx;
+    let painted = |cx: &mut VisualTestContext| {
+        draw(cx);
+        editor.read_with(cx, |editor, _| editor.painted.len())
+    };
+    assert!((5..100).contains(&painted(cx)));
+    put(&editor, Pos::text(1500, 0), cx);
+    cx.simulate_input("x");
+    draw(cx);
+    assert!(editor.read_with(cx, |editor, _| editor.below(Pos::text(1500, 1)).is_some()));
+    assert!(painted(cx) < 100);
+    // Past the edge of the view, ↓ keeps the place in the line.
+    put(&editor, Pos::text(1500, 7), cx);
+    for _ in 0..60 {
+        cx.simulate_keystrokes("down");
+    }
+    assert_eq!(editor.read_with(cx, |editor, _| editor.page.head()).block, 1560);
+    assert!(editor.read_with(cx, |editor, _| editor.page.head().offset > 0));
+}
+
+// The room above the first row and below the last is where it looks to be, and scrolls with them.
+#[gpui::test]
+fn the_mouse_finds_the_rows_under_the_room_above_them(cx: &mut TestAppContext) {
+    let rows: Vec<_> = (0..100).map(|row| row.to_string()).collect();
+    let padded = |editor: PageEditor| editor.padding(px(40.), px(120.));
+    let (editor, _, mut cx) = open_with(&rows.join("\n"), padded, cx);
+    let cx = &mut cx;
+    let head = |cx: &VisualTestContext| editor.read_with(cx, |editor, _| editor.page.head().block);
+    let top = |cx: &VisualTestContext| editor.read_with(cx, |editor, _| editor.list.viewport_bounds().top());
+    for row in [0, 1, 5] {
+        let at = point_of(&editor, Pos::text(row, 0), cx);
+        assert!(at.y > top(cx) + px(40.));
+        cx.simulate_click(at, Modifiers::default());
+        assert_eq!(head(cx), row);
+    }
+    let above = point(point_of(&editor, Pos::text(0, 0), cx).x, top(cx) + px(5.));
+    cx.simulate_click(above, Modifiers::default());
+    assert_eq!(head(cx), 0);
+    drag(
+        point_of(&editor, Pos::text(1, 0), cx),
+        point_of(&editor, Pos::text(3, 1), cx),
+        cx,
+    );
+    let selected = editor.read_with(cx, |editor, _| editor.page.selected_blocks().len());
+    assert_eq!(selected, 3);
+    // Row 2 before the first, whose upper half is under the room above it.
+    let first = grip_of(&editor, 0, cx) - point(px(0.), px(6.));
+    cx.simulate_click(above, Modifiers::default());
+    drag(grip_of(&editor, 2, cx), first, cx);
+    assert!(text(&editor, cx).starts_with("2\n0\n1\n3"));
+    // Scrolled, there is no room left above the rows.
+    draw(cx);
+    editor.update(cx, |editor, cx| {
+        editor.list.scroll_by(px(400.));
+        cx.notify();
+    });
+    draw(cx);
+    let (row, bounds) = editor.read_with(cx, |editor, _| editor.rows_in_view().next().unwrap());
+    assert!(row > 5 && bounds.top() <= top(cx));
+    let at = point_of(&editor, Pos::text(row + 1, 0), cx);
+    cx.simulate_click(at, Modifiers::default());
+    assert_eq!(head(cx), row + 1);
+    // At the end, the room is below the last row, and a press in it is at the end of that.
+    editor.update(cx, |editor, cx| {
+        editor.list.scroll_by(px(100000.));
+        cx.notify();
+    });
+    draw(cx);
+    let last = editor.read_with(cx, |editor, _| editor.rows_in_view().last().unwrap());
+    let bottom = editor.read_with(cx, |editor, _| editor.list.viewport_bounds().bottom());
+    assert_eq!((last.0, bottom - last.1.bottom()), (99, px(120.)));
+    cx.simulate_click(point(at.x, bottom - px(5.)), Modifiers::default());
+    assert_eq!(editor.read_with(cx, |editor, _| editor.page.head()), Pos::text(99, 2));
+}
+
+// Bold is painted, not laid out: the places in the text stay.
+#[gpui::test]
+fn bold_text_is_as_wide_as_other_text(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("abcdef", cx);
+    let cx = &mut cx;
+    let place = point_of(&editor, Pos::text(0, 6), cx);
+    assert!(!editor.read_with(cx, |editor, _| editor.has_selection()));
+    let all = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
+    cx.simulate_keystrokes(&format!("{all}-a"));
+    assert!(editor.read_with(cx, |editor, _| editor.has_selection()));
+    cx.simulate_keystrokes(&format!("{all}-b"));
+    assert_eq!(text(&editor, cx), "**abcdef**");
+    assert_eq!(point_of(&editor, Pos::text(0, 6), cx), place);
+}
+
+#[gpui::test]
+fn only_an_empty_page_shows_its_placeholder(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open_with("", |editor| editor.placeholder("書く"), cx);
+    let cx = &mut cx;
+    let shown = |cx: &mut VisualTestContext| {
+        editor.update_in(cx, |editor, _, cx| {
+            let look = editor.look(0, Field::Text, cx).unwrap();
+            editor.runs(0, Field::Text, &look, cx).0
+        })
+    };
+    assert_eq!(shown(cx), "書く");
+    assert_eq!(
+        editor.read_with(cx, |editor, _| editor.blocks().to_vec()),
+        [Block::text("")]
+    );
+    cx.simulate_input("a");
+    assert_eq!(shown(cx), "a");
+    cx.simulate_keystrokes("backspace enter");
+    assert_eq!(shown(cx), "");
+    editor.update(cx, |editor, cx| {
+        let hint = "案内".into();
+        editor.set_blocks(
+            vec![Block {
+                hint,
+                ..Block::text("")
+            }],
+            cx,
+        );
+    });
+    assert_eq!(shown(cx), "案内");
+}

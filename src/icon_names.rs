@@ -143,8 +143,6 @@ pub enum IconName {
     Inbox,
     /// `info`: `Info`
     Info,
-    /// `italic`: `Italic`
-    Italic,
     /// `layers`: `Layers`
     Layers,
     /// `layout-grid`: `LayoutGrid`
@@ -361,7 +359,6 @@ impl IconName {
             IconName::Image => "image",
             IconName::Inbox => "inbox",
             IconName::Info => "info",
-            IconName::Italic => "italic",
             IconName::Layers => "layers",
             IconName::LayoutGrid => "layout-grid",
             IconName::Library => "library",
@@ -507,7 +504,6 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "image" => include_bytes!("../assets/icons/image.svg"),
         "inbox" => include_bytes!("../assets/icons/inbox.svg"),
         "info" => include_bytes!("../assets/icons/info.svg"),
-        "italic" => include_bytes!("../assets/icons/italic.svg"),
         "layers" => include_bytes!("../assets/icons/layers.svg"),
         "layout-grid" => include_bytes!("../assets/icons/layout-grid.svg"),
         "library" => include_bytes!("../assets/icons/library.svg"),

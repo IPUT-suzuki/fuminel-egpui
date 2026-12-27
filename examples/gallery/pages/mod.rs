@@ -107,6 +107,7 @@ mod origin_dropdown;
 mod otp_card;
 mod otp_input;
 mod package_box;
+mod page_editor;
 mod panel_text;
 mod paper_folder;
 mod particle_delete;
@@ -659,6 +660,11 @@ pub const PAGES: &[Page] = &[
         name: "Package Box",
         slug: "package-box",
         build: package_box::build,
+    },
+    Page {
+        name: "Page Editor",
+        slug: "page-editor",
+        build: page_editor::build,
     },
     Page {
         name: "Panel Text",

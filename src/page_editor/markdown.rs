@@ -158,32 +158,26 @@ fn read_row(line: &str) -> Block {
     }
 }
 
-/// Reads the looks in a line: a mark that has no end is a part of the text. The `*` of italics, which the page has not,
-/// are taken off.
+/// Reads the looks in a line: a mark that has no end is a part of the text. So is the `*` of italics, which the page has
+/// not.
 fn read_line(text: &str) -> Line {
     let mut line = Line::default();
     let mut rest = text;
     while !rest.is_empty() {
-        let part = [
-            ("**", Some(LineStyle::Bold)),
-            ("~~", Some(LineStyle::Strikethrough)),
-            ("*", None),
-        ]
-        .into_iter()
-        .find_map(|(mark, style)| {
-            let (inside, after) = enclosed(rest, mark)?;
-            Some((read_line(inside), style, after))
-        })
-        .or_else(|| {
-            let (name, after) = rest.strip_prefix('[')?.split_once("](")?;
-            let (target, after) = after.split_once(')')?;
-            (!name.is_empty() && !name.contains('[') && !target.is_empty())
-                .then(|| (read_line(name), Some(LineStyle::Link(target.to_owned())), after))
-        });
+        let part = [("**", LineStyle::Bold), ("~~", LineStyle::Strikethrough)]
+            .into_iter()
+            .find_map(|(mark, style)| {
+                let (inside, after) = enclosed(rest, mark)?;
+                Some((read_line(inside), style, after))
+            })
+            .or_else(|| {
+                let (name, after) = rest.strip_prefix('[')?.split_once("](")?;
+                let (target, after) = after.split_once(')')?;
+                (!name.is_empty() && !name.contains('[') && !target.is_empty())
+                    .then(|| (read_line(name), LineStyle::Link(target.to_owned()), after))
+            });
         if let Some((mut part, style, after)) = part {
-            if let Some(style) = style {
-                part.add(0..part.text.len(), style);
-            }
+            part.add(0..part.text.len(), style);
             line.append(&part);
             rest = after;
         } else {
@@ -200,20 +194,12 @@ fn read_line(text: &str) -> Line {
 /// What is between `mark` at the start of a text and the next one, and what is after that.
 fn enclosed<'a>(text: &'a str, mark: &str) -> Option<(&'a str, &'a str)> {
     let inside = text.strip_prefix(mark)?;
-    let mut from = 0;
-    loop {
-        let end = from + inside[from..].find(mark)?;
-        // The end of `*` is not in a `**` that starts in it, and that of `**` is the last two of `***`.
-        let run = inside[end..].chars().take_while(|c| mark.starts_with(*c)).count();
-        if mark == "*" && run == 2 {
-            from = end + run;
-            continue;
-        }
-        let end = if mark == "**" && run == 3 { end + 1 } else { end };
-        let part = &inside[..end];
-        let closes = !part.is_empty() && !part.starts_with(char::is_whitespace) && !part.ends_with(char::is_whitespace);
-        return closes.then(|| (part, &inside[end + mark.len()..]));
-    }
+    let end = inside.find(mark)?;
+    // The end of `**` is the last two of `***`.
+    let end = if inside[end..].starts_with("***") { end + 1 } else { end };
+    let part = &inside[..end];
+    let closes = !part.is_empty() && !part.starts_with(char::is_whitespace) && !part.ends_with(char::is_whitespace);
+    closes.then(|| (part, &inside[end + mark.len()..]))
 }
 
 /// A character of a mark, as it is typed on an English keyboard.
@@ -312,16 +298,23 @@ mod tests {
     }
 
     #[test]
-    fn italics_become_plain_text() {
-        assert_eq!(read("あ*い*う"), [Block::text("あいう")]);
-        let bold = Line::from("ab").styled(0..2, LineStyle::Bold);
-        assert_eq!(read_line("***ab***"), bold);
-        assert_eq!(read_line("**a*b***"), bold);
+    fn italics_stay_as_they_are_written() {
+        assert_eq!(read_line("***ab***"), Line::from("*ab*").styled(0..4, LineStyle::Bold));
     }
 
     #[test]
     fn marks_without_an_end_are_text() {
-        for text in ["2 * 3 * 4", "**", "*a", "[a] (b)", "~~ ~~", "＊注", "・点"] {
+        for text in [
+            "2 * 3 * 4",
+            "2*3*4",
+            "あ*い*う",
+            "**",
+            "*a",
+            "[a] (b)",
+            "~~ ~~",
+            "＊注",
+            "・点",
+        ] {
             assert_eq!(read(text), [Block::text(text)], "{text}");
         }
     }

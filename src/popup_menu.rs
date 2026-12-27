@@ -29,7 +29,7 @@ const MARGIN: Pixels = px(8.);
 /// How long the pointer may be on another entry on its way into the open submenu.
 const LINGER: Duration = Duration::from_millis(250);
 /// Taller than this, it scrolls.
-const MAX_HEIGHT: Pixels = px(320.);
+pub(crate) const MAX_HEIGHT: Pixels = px(320.);
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -86,7 +86,7 @@ impl PopupMenuItem {
         self
     }
 
-    fn row(&self, id: (&'static str, usize), current: bool, theme: &Theme) -> Stateful<Div> {
+    pub(crate) fn row(&self, id: (&'static str, usize), current: bool, theme: &Theme) -> Stateful<Div> {
         div()
             .id(id)
             .relative()
@@ -248,6 +248,23 @@ fn step(choosable: &[usize], current: Option<usize>, backwards: bool) -> Option<
             .or(choosable.first())
     };
     next.copied()
+}
+
+/// The box a menu is drawn in.
+pub(crate) fn card(theme: &Theme) -> Div {
+    div()
+        .occlude()
+        .max_w(px(280.))
+        .p(px(4.))
+        .flex()
+        .flex_col()
+        .rounded(px(8.))
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.bg)
+        .shadow_lg()
+        .text_size(px(13.))
+        .text_color(theme.text_primary)
 }
 
 impl RenderOnce for PopupMenu {
@@ -455,21 +472,6 @@ impl RenderOnce for PopupMenu {
             }
         };
         let shown = animate_from(window, cx, child_id(&self.id, "shown"), 0., 1., Spring::SNAPPY).clamp(0., 1.);
-        let card = || {
-            div()
-                .occlude()
-                .max_w(px(280.))
-                .p(px(4.))
-                .flex()
-                .flex_col()
-                .rounded(px(8.))
-                .border_1()
-                .border_color(theme.border)
-                .bg(theme.bg)
-                .shadow_lg()
-                .text_size(px(13.))
-                .text_color(theme.text_primary)
-        };
         let submenu = (!submenu.is_empty()).then(|| {
             let entry = beside.get();
             // Its first entry is in line with the entry it opens from: the padding and the border are 5px.
@@ -482,13 +484,13 @@ impl RenderOnce for PopupMenu {
             } else {
                 place.position(gpui::point(entry.right() + px(4.), top))
             };
-            let list = card()
+            let list = card(&theme)
                 .id(child_id(&self.id, "submenu"))
                 .min_w(px(120.))
                 .children(submenu);
             deferred(place.child(list)).with_priority(3)
         });
-        let list = card()
+        let list = card(&theme)
             .id(self.id)
             .track_focus(&handle)
             .on_key_down(on_key)

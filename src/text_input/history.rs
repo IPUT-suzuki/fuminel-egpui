@@ -5,6 +5,31 @@ use std::ops::Range;
 /// The most steps kept: the oldest go first.
 const STEPS: usize = 1000;
 
+/// The smallest part of `before`, and of `after`, that tells them apart, or `None` when they are the same.
+pub(crate) fn difference(before: &str, after: &str) -> Option<(Range<usize>, Range<usize>)> {
+    let head = before.bytes().zip(after.bytes()).take_while(|(a, b)| a == b).count();
+    if head == before.len() && head == after.len() {
+        return None;
+    }
+    let head = before.floor_char_boundary(head).min(after.floor_char_boundary(head));
+    let (old, new) = (&before[head..], &after[head..]);
+    let mut tail = old
+        .bytes()
+        .rev()
+        .zip(new.bytes().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    while !old.is_char_boundary(old.len() - tail) || !new.is_char_boundary(new.len() - tail) {
+        tail -= 1;
+    }
+    Some((head..before.len() - tail, head..after.len() - tail))
+}
+
+/// Whether a run of typing that made `text` ends with it: after a space, a line break or a mark that ends a phrase.
+pub(crate) fn ends_phrase(text: &str) -> bool {
+    text.ends_with(|c: char| c.is_whitespace() || "、。，．,.！？!?」』".contains(c))
+}
+
 /// One replacement in a text: `removed`, which was at `at`, gave way to `inserted`. Offsets are UTF-8 bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Edit {
@@ -16,25 +41,11 @@ struct Edit {
 impl Edit {
     /// The smallest replacement that makes `after` of `before`, or `None` when they are the same.
     fn between(before: &str, after: &str) -> Option<Self> {
-        let head = before.bytes().zip(after.bytes()).take_while(|(a, b)| a == b).count();
-        if head == before.len() && head == after.len() {
-            return None;
-        }
-        let head = before.floor_char_boundary(head).min(after.floor_char_boundary(head));
-        let (old, new) = (&before[head..], &after[head..]);
-        let mut tail = old
-            .bytes()
-            .rev()
-            .zip(new.bytes().rev())
-            .take_while(|(a, b)| a == b)
-            .count();
-        while !old.is_char_boundary(old.len() - tail) || !new.is_char_boundary(new.len() - tail) {
-            tail -= 1;
-        }
+        let (old, new) = difference(before, after)?;
         Some(Self {
-            at: head,
-            removed: old[..old.len() - tail].to_owned(),
-            inserted: new[..new.len() - tail].to_owned(),
+            at: old.start,
+            removed: before[old].to_owned(),
+            inserted: after[new].to_owned(),
         })
     }
 
@@ -51,9 +62,7 @@ impl Edit {
     fn absorb(&mut self, next: &Self) -> bool {
         let one = |text: &str| text.chars().nth(1).is_none();
         if self.removed.is_empty() && next.removed.is_empty() {
-            let ended = self
-                .inserted
-                .ends_with(|c: char| c.is_whitespace() || "、。，．,.！？!?」』".contains(c));
+            let ended = ends_phrase(&self.inserted);
             if one(&next.inserted) && next.at == self.at + self.inserted.len() && !ended && next.inserted != "\n" {
                 self.inserted.push_str(&next.inserted);
                 return true;

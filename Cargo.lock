@@ -1357,6 +1357,7 @@ dependencies = [
  "image",
  "objc",
  "raw-window-handle",
+ "unicode-segmentation",
  "web-time",
 ]
 

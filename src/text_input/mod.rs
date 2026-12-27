@@ -93,9 +93,9 @@
 //! The right button on such a box opens a menu to cut, copy, paste and select all ([`TextMenu`] names them). While
 //! it is open, the field counts as focused. A browser may ask the user before it lets the menu paste.
 
-mod buffer;
-mod element;
-mod history;
+pub(crate) mod buffer;
+pub(crate) mod element;
+pub(crate) mod history;
 mod menu;
 
 use std::ops::Range;
@@ -151,7 +151,7 @@ pub enum TextInputEvent {
 }
 
 /// How long the cursor shows, then hides, while it blinks.
-const BLINK: Duration = Duration::from_millis(500);
+pub(crate) const BLINK: Duration = Duration::from_millis(500);
 
 /// A text field. See the [module](self) for how to make one and what it does.
 pub struct TextInput {

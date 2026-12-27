@@ -1,5 +1,7 @@
 //! The menu the right button opens on a field in a box ([`super::InputFrame`]), and on the fields an app draws itself.
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, App, ClipboardItem, ClipboardKind, Context, EntityInputHandler, Font, FontWeight, Global,
     MouseDownEvent, Pixels, Point, SharedString, Window, div, prelude::*, relative,
@@ -53,9 +55,10 @@ pub enum TextMenuAction {
 }
 
 /// The menu of a text field, open at `position`: that of [`TextInput`], for a field an app draws itself. The actions
-/// that `enabled` refuses are dim. `on_close` comes before `on_select`, as in [`PopupMenu`].
+/// that `enabled` refuses are dim. `more` comes above them, apart from them. `on_close` comes before `on_select`, as in [`PopupMenu`].
 pub fn text_menu(
     position: Point<Pixels>,
+    more: Vec<PopupMenuItem>,
     enabled: impl Fn(TextMenuAction) -> bool,
     on_select: impl Fn(TextMenuAction, &mut Window, &mut App) + Clone + 'static,
     on_close: impl Fn(&mut Window, &mut App) + 'static,
@@ -81,11 +84,26 @@ pub fn text_menu(
         .when_some(look.font, |menu, font| menu.font(font))
         .font_weight(FontWeight::NORMAL)
         .line_height(relative(1.5))
-        .child(PopupMenu::new("text-menu", position).items(items).on_close(on_close))
+        .child(
+            PopupMenu::new("text-menu", position)
+                .when(!more.is_empty(), |menu| menu.items(more).separator())
+                .items(items)
+                .on_close(on_close),
+        )
         .into_any_element()
 }
 
+/// What [`TextInput::menu_items`] is given.
+pub(super) type MenuItems = Rc<dyn Fn(&TextInput, &App) -> Vec<PopupMenuItem>>;
+
 impl TextInput {
+    /// Adds items to the top of the menu of the right button. They are asked for while the menu is open, and may depend
+    /// on where the cursor is and on what is selected.
+    pub fn menu_items(mut self, items: impl Fn(&Self, &App) -> Vec<PopupMenuItem> + 'static) -> Self {
+        self.menu_items = Some(Rc::new(items));
+        self
+    }
+
     /// Opens the menu where the right button went down. The cursor goes there too, unless that is on the selection.
     /// [`super::InputFrame::input_frame`] calls it; call it from the right button of a larger area that is not one.
     pub fn open_menu(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -138,7 +156,15 @@ impl TextInput {
                 })
                 .ok();
         };
-        Some(text_menu(position, enabled, on_select, on_close, cx))
+        let more = self.menu_items.as_ref().map(|items| items(self, cx));
+        Some(text_menu(
+            position,
+            more.unwrap_or_default(),
+            enabled,
+            on_select,
+            on_close,
+            cx,
+        ))
     }
 
     fn copy(&mut self, cx: &mut Context<Self>) {

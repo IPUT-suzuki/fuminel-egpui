@@ -206,6 +206,7 @@ pub struct TextInput {
     blink: Option<Task<()>>,
     /// Where the menu of the right button is open.
     menu: Option<Point<Pixels>>,
+    menu_items: Option<menu::MenuItems>,
     /// Whether text chosen to be pasted from the menu is on its way.
     pasting: bool,
     /// Whether the field lost the focus to its menu, which its owner was not told.
@@ -292,6 +293,7 @@ impl TextInput {
             blink_epoch: 0,
             blink: None,
             menu: None,
+            menu_items: None,
             pasting: false,
             blur_held: false,
             _subscriptions: subscriptions,
@@ -530,6 +532,11 @@ impl TextInput {
     /// Where the cursor is, in UTF-8 bytes.
     pub fn cursor(&self) -> usize {
         self.buffer.cursor()
+    }
+
+    /// The selected text (UTF-8 bytes). Empty, at the cursor, when nothing is selected.
+    pub fn selected_range(&self) -> Range<usize> {
+        self.buffer.selected_range()
     }
 
     /// Puts the cursor at an offset in UTF-8 bytes, or at the character boundary before it.

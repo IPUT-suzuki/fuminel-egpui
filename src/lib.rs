@@ -181,6 +181,7 @@ pub mod origin_dropdown;
 pub mod otp_card;
 pub mod otp_input;
 pub mod package_box;
+pub mod page_editor;
 pub mod panel_text;
 pub mod paper_folder;
 pub mod particle_delete;
@@ -374,6 +375,7 @@ pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
 pub use otp_card::{OTPCard, OTPCardStatus, OTPCardTexts};
 pub use otp_input::{OTPInput, OTPInputColors, OTPInputMetrics, OTPInputSelectors};
 pub use package_box::{PackageBox, PackageBoxColors, PackageSlip, PackageSlipItem};
+pub use page_editor::{Block, BlockKind, Line, LineColor, LineStyle, PageEditor, PageEditorEvent, PageWords};
 pub use panel_text::{PanelEmpty, PanelHeading, PanelNote};
 pub use paper_folder::{PaperFolder, PaperFolderSwatch, PaperFolderTone};
 pub use particle_delete::{

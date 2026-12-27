@@ -93,9 +93,9 @@
 //! The right button on such a box opens a menu to cut, copy, paste and select all ([`TextMenu`] names them). While
 //! it is open, the field counts as focused. A browser may ask the user before it lets the menu paste.
 
-mod buffer;
-mod element;
-mod history;
+pub(crate) mod buffer;
+pub(crate) mod element;
+pub(crate) mod history;
 mod menu;
 
 use std::ops::Range;
@@ -151,7 +151,7 @@ pub enum TextInputEvent {
 }
 
 /// How long the cursor shows, then hides, while it blinks.
-const BLINK: Duration = Duration::from_millis(500);
+pub(crate) const BLINK: Duration = Duration::from_millis(500);
 
 /// A text field. See the [module](self) for how to make one and what it does.
 pub struct TextInput {
@@ -206,6 +206,7 @@ pub struct TextInput {
     blink: Option<Task<()>>,
     /// Where the menu of the right button is open.
     menu: Option<Point<Pixels>>,
+    menu_items: Option<menu::MenuItems>,
     /// Whether text chosen to be pasted from the menu is on its way.
     pasting: bool,
     /// Whether the field lost the focus to its menu, which its owner was not told.
@@ -292,6 +293,7 @@ impl TextInput {
             blink_epoch: 0,
             blink: None,
             menu: None,
+            menu_items: None,
             pasting: false,
             blur_held: false,
             _subscriptions: subscriptions,
@@ -530,6 +532,11 @@ impl TextInput {
     /// Where the cursor is, in UTF-8 bytes.
     pub fn cursor(&self) -> usize {
         self.buffer.cursor()
+    }
+
+    /// The selected text (UTF-8 bytes). Empty, at the cursor, when nothing is selected.
+    pub fn selected_range(&self) -> Range<usize> {
+        self.buffer.selected_range()
     }
 
     /// Puts the cursor at an offset in UTF-8 bytes, or at the character boundary before it.

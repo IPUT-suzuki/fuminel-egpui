@@ -23,8 +23,12 @@ pub enum IconName {
     ArrowUp,
     /// `arrow-up-right`: `ArrowUpRight`
     ArrowUpRight,
+    /// `baseline`: `Baseline`
+    Baseline,
     /// `bell`: `Bell`
     Bell,
+    /// `bold`: `Bold`
+    Bold,
     /// `book-open`: `BookOpen`
     BookOpen,
     /// `bookmark`: `Bookmark`
@@ -125,6 +129,12 @@ pub enum IconName {
     Globe,
     /// `grip-vertical`: `GripVertical`
     GripVertical,
+    /// `heading-1`: `Heading1`
+    Heading1,
+    /// `heading-2`: `Heading2`
+    Heading2,
+    /// `heading-3`: `Heading3`
+    Heading3,
     /// `house`: `Home`
     House,
     /// `image`: `Image`
@@ -139,8 +149,14 @@ pub enum IconName {
     LayoutGrid,
     /// `library`: `Library`
     Library,
+    /// `link`: `Link`
+    Link,
     /// `list`: `List`
     List,
+    /// `list-ordered`: `ListOrdered`
+    ListOrdered,
+    /// `list-todo`: `ListTodo`
+    ListTodo,
     /// `loader-circle`: `Loader2`
     LoaderCircle,
     /// `lock`: `Lock`
@@ -223,10 +239,18 @@ pub enum IconName {
     StickyNote,
     /// `store`: `Store`
     Store,
+    /// `strikethrough`: `Strikethrough`
+    Strikethrough,
     /// `sun`: `Sun`
     Sun,
+    /// `table`: `Table`
+    Table,
+    /// `tag`: `Tag`
+    Tag,
     /// `terminal`: `Terminal`
     Terminal,
+    /// `text-quote`: `TextQuote`
+    TextQuote,
     /// `text-select`: `TextSelect`
     TextSelect,
     /// `timer`: `Timer`
@@ -239,6 +263,8 @@ pub enum IconName {
     TrendingUp,
     /// `triangle-alert`: `AlertTriangle`, `TriangleAlert`
     TriangleAlert,
+    /// `type`: `Type`
+    Type,
     /// `undo-2`: `Undo2`
     Undo2,
     /// `upload`: `Upload`
@@ -273,7 +299,9 @@ impl IconName {
             IconName::ArrowRight => "arrow-right",
             IconName::ArrowUp => "arrow-up",
             IconName::ArrowUpRight => "arrow-up-right",
+            IconName::Baseline => "baseline",
             IconName::Bell => "bell",
+            IconName::Bold => "bold",
             IconName::BookOpen => "book-open",
             IconName::Bookmark => "bookmark",
             IconName::BookmarkCheck => "bookmark-check",
@@ -324,6 +352,9 @@ impl IconName {
             IconName::GitPullRequest => "git-pull-request",
             IconName::Globe => "globe",
             IconName::GripVertical => "grip-vertical",
+            IconName::Heading1 => "heading-1",
+            IconName::Heading2 => "heading-2",
+            IconName::Heading3 => "heading-3",
             IconName::House => "house",
             IconName::Image => "image",
             IconName::Inbox => "inbox",
@@ -331,7 +362,10 @@ impl IconName {
             IconName::Layers => "layers",
             IconName::LayoutGrid => "layout-grid",
             IconName::Library => "library",
+            IconName::Link => "link",
             IconName::List => "list",
+            IconName::ListOrdered => "list-ordered",
+            IconName::ListTodo => "list-todo",
             IconName::LoaderCircle => "loader-circle",
             IconName::Lock => "lock",
             IconName::LockOpen => "lock-open",
@@ -373,14 +407,19 @@ impl IconName {
             IconName::Sparkles => "sparkles",
             IconName::StickyNote => "sticky-note",
             IconName::Store => "store",
+            IconName::Strikethrough => "strikethrough",
             IconName::Sun => "sun",
+            IconName::Table => "table",
+            IconName::Tag => "tag",
             IconName::Terminal => "terminal",
+            IconName::TextQuote => "text-quote",
             IconName::TextSelect => "text-select",
             IconName::Timer => "timer",
             IconName::Trash2 => "trash-2",
             IconName::TrendingDown => "trending-down",
             IconName::TrendingUp => "trending-up",
             IconName::TriangleAlert => "triangle-alert",
+            IconName::Type => "type",
             IconName::Undo2 => "undo-2",
             IconName::Upload => "upload",
             IconName::User => "user",
@@ -405,7 +444,9 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "arrow-right" => include_bytes!("../assets/icons/arrow-right.svg"),
         "arrow-up" => include_bytes!("../assets/icons/arrow-up.svg"),
         "arrow-up-right" => include_bytes!("../assets/icons/arrow-up-right.svg"),
+        "baseline" => include_bytes!("../assets/icons/baseline.svg"),
         "bell" => include_bytes!("../assets/icons/bell.svg"),
+        "bold" => include_bytes!("../assets/icons/bold.svg"),
         "book-open" => include_bytes!("../assets/icons/book-open.svg"),
         "bookmark" => include_bytes!("../assets/icons/bookmark.svg"),
         "bookmark-check" => include_bytes!("../assets/icons/bookmark-check.svg"),
@@ -456,6 +497,9 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "git-pull-request" => include_bytes!("../assets/icons/git-pull-request.svg"),
         "globe" => include_bytes!("../assets/icons/globe.svg"),
         "grip-vertical" => include_bytes!("../assets/icons/grip-vertical.svg"),
+        "heading-1" => include_bytes!("../assets/icons/heading-1.svg"),
+        "heading-2" => include_bytes!("../assets/icons/heading-2.svg"),
+        "heading-3" => include_bytes!("../assets/icons/heading-3.svg"),
         "house" => include_bytes!("../assets/icons/house.svg"),
         "image" => include_bytes!("../assets/icons/image.svg"),
         "inbox" => include_bytes!("../assets/icons/inbox.svg"),
@@ -463,7 +507,10 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "layers" => include_bytes!("../assets/icons/layers.svg"),
         "layout-grid" => include_bytes!("../assets/icons/layout-grid.svg"),
         "library" => include_bytes!("../assets/icons/library.svg"),
+        "link" => include_bytes!("../assets/icons/link.svg"),
         "list" => include_bytes!("../assets/icons/list.svg"),
+        "list-ordered" => include_bytes!("../assets/icons/list-ordered.svg"),
+        "list-todo" => include_bytes!("../assets/icons/list-todo.svg"),
         "loader-circle" => include_bytes!("../assets/icons/loader-circle.svg"),
         "lock" => include_bytes!("../assets/icons/lock.svg"),
         "lock-open" => include_bytes!("../assets/icons/lock-open.svg"),
@@ -505,14 +552,19 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "sparkles" => include_bytes!("../assets/icons/sparkles.svg"),
         "sticky-note" => include_bytes!("../assets/icons/sticky-note.svg"),
         "store" => include_bytes!("../assets/icons/store.svg"),
+        "strikethrough" => include_bytes!("../assets/icons/strikethrough.svg"),
         "sun" => include_bytes!("../assets/icons/sun.svg"),
+        "table" => include_bytes!("../assets/icons/table.svg"),
+        "tag" => include_bytes!("../assets/icons/tag.svg"),
         "terminal" => include_bytes!("../assets/icons/terminal.svg"),
+        "text-quote" => include_bytes!("../assets/icons/text-quote.svg"),
         "text-select" => include_bytes!("../assets/icons/text-select.svg"),
         "timer" => include_bytes!("../assets/icons/timer.svg"),
         "trash-2" => include_bytes!("../assets/icons/trash-2.svg"),
         "trending-down" => include_bytes!("../assets/icons/trending-down.svg"),
         "trending-up" => include_bytes!("../assets/icons/trending-up.svg"),
         "triangle-alert" => include_bytes!("../assets/icons/triangle-alert.svg"),
+        "type" => include_bytes!("../assets/icons/type.svg"),
         "undo-2" => include_bytes!("../assets/icons/undo-2.svg"),
         "upload" => include_bytes!("../assets/icons/upload.svg"),
         "user" => include_bytes!("../assets/icons/user.svg"),

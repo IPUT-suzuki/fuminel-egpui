@@ -1,0 +1,181 @@
+//! What the menus of the editor say, and what can be put in a page.
+
+use gpui::{App, Global, SharedString};
+
+use crate::icon::IconName;
+
+use super::content::BlockKind;
+
+/// How the menus of every [`PageEditor`](super::PageEditor) are worded. Set one as GPUI's global (`cx.set_global(words)`)
+/// to use it; the default is English. Cutting, copying and pasting are named by [`TextMenu`](crate::TextMenu).
+#[derive(Clone, Debug, PartialEq)]
+#[allow(missing_docs, reason = "each is what the menus call the thing it is named after")]
+pub struct PageWords {
+    pub text: SharedString,
+    pub heading_1: SharedString,
+    pub heading_2: SharedString,
+    pub heading_3: SharedString,
+    pub bullet: SharedString,
+    pub numbered: SharedString,
+    pub todo: SharedString,
+    pub quote: SharedString,
+    pub divider: SharedString,
+    pub property: SharedString,
+    pub table: SharedString,
+    pub image: SharedString,
+    pub turn_into: SharedString,
+    pub duplicate: SharedString,
+    pub delete: SharedString,
+    pub row_above: SharedString,
+    pub row_below: SharedString,
+    pub column_left: SharedString,
+    pub column_right: SharedString,
+    pub delete_row: SharedString,
+    pub delete_column: SharedString,
+    pub text_to_hint: SharedString,
+    pub hint_to_text: SharedString,
+}
+
+impl Default for PageWords {
+    fn default() -> Self {
+        Self {
+            text: "Text".into(),
+            heading_1: "Heading 1".into(),
+            heading_2: "Heading 2".into(),
+            heading_3: "Heading 3".into(),
+            bullet: "Bulleted list".into(),
+            numbered: "Numbered list".into(),
+            todo: "To-do".into(),
+            quote: "Quote".into(),
+            divider: "Divider".into(),
+            property: "Property".into(),
+            table: "Table".into(),
+            image: "Image".into(),
+            turn_into: "Turn into".into(),
+            duplicate: "Duplicate".into(),
+            delete: "Delete".into(),
+            row_above: "Insert row above".into(),
+            row_below: "Insert row below".into(),
+            column_left: "Insert column left".into(),
+            column_right: "Insert column right".into(),
+            delete_row: "Delete row".into(),
+            delete_column: "Delete column".into(),
+            text_to_hint: "Make it a hint".into(),
+            hint_to_text: "Make the hint text".into(),
+        }
+    }
+}
+
+impl Global for PageWords {}
+
+impl PageWords {
+    pub(super) fn get(cx: &App) -> Self {
+        cx.try_global::<Self>().cloned().unwrap_or_default()
+    }
+}
+
+/// A kind of row that can be put in.
+pub(super) struct Choice {
+    pub label: SharedString,
+    pub icon: IconName,
+    pub kind: BlockKind,
+    /// What finds it besides its label.
+    aliases: &'static str,
+}
+
+/// The kinds of rows, in the order they are offered in.
+pub(super) fn choices(words: &PageWords) -> Vec<Choice> {
+    let choice = |label: &SharedString, icon, kind, aliases| Choice {
+        label: label.clone(),
+        icon,
+        kind,
+        aliases,
+    };
+    vec![
+        choice(&words.text, IconName::Type, BlockKind::Text, "text 文 ぶん テキスト"),
+        choice(
+            &words.heading_1,
+            IconName::Heading1,
+            BlockKind::Heading(1),
+            "heading1 h1 見出し1 みだし1",
+        ),
+        choice(
+            &words.heading_2,
+            IconName::Heading2,
+            BlockKind::Heading(2),
+            "heading2 h2 見出し2 みだし2",
+        ),
+        choice(
+            &words.heading_3,
+            IconName::Heading3,
+            BlockKind::Heading(3),
+            "heading3 h3 見出し3 みだし3",
+        ),
+        choice(
+            &words.bullet,
+            IconName::List,
+            BlockKind::Bullet,
+            "list bullet 箇条書き かじょうがき リスト",
+        ),
+        choice(
+            &words.numbered,
+            IconName::ListOrdered,
+            BlockKind::Numbered,
+            "number numbered list 番号 ばんごう リスト",
+        ),
+        choice(
+            &words.todo,
+            IconName::ListTodo,
+            BlockKind::Todo(false),
+            "todo check チェック ちぇっく",
+        ),
+        choice(
+            &words.quote,
+            IconName::TextQuote,
+            BlockKind::Quote,
+            "quote 引用 いんよう",
+        ),
+        choice(
+            &words.divider,
+            IconName::Minus,
+            BlockKind::Divider,
+            "divider hr line 区切り線 くぎりせん",
+        ),
+        choice(
+            &words.property,
+            IconName::Tag,
+            BlockKind::Property { name: String::new() },
+            "property 項目 こうもく",
+        ),
+        choice(
+            &words.table,
+            IconName::Table,
+            BlockKind::table(3, 3),
+            "table 表 ひょう テーブル",
+        ),
+        choice(
+            &words.image,
+            IconName::Image,
+            BlockKind::Image { key: String::new() },
+            "image picture 画像 がぞう",
+        ),
+    ]
+}
+
+impl Choice {
+    /// Whether what was written after the slash looks for this.
+    pub fn is_found_by(&self, query: &str) -> bool {
+        let plain = |text: &str| -> String {
+            text.chars()
+                .flat_map(char::to_lowercase)
+                .map(|c| match c {
+                    // Letters and digits as wide as kana.
+                    '！'..='～' => char::from_u32(c as u32 - 0xfee0).unwrap_or(c),
+                    _ => c,
+                })
+                .collect()
+        };
+        let query = plain(query);
+        plain(&self.label).contains(&query) || self.aliases.split(' ').any(|alias| alias.starts_with(&query))
+    }
+}

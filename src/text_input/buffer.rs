@@ -180,16 +180,7 @@ impl TextBuffer {
         self.splice(range.clone(), &new_text);
         let start = range.start;
         self.marked_range = (!new_text.is_empty()).then(|| start..start + new_text.len());
-        let within = |offset: usize| {
-            let mut utf16 = 0;
-            for (at, c) in new_text.char_indices() {
-                if utf16 + c.len_utf16() > offset {
-                    return start + at;
-                }
-                utf16 += c.len_utf16();
-            }
-            start + new_text.len()
-        };
+        let within = |offset: usize| start + from_utf16(&new_text, offset);
         match new_selected_range_utf16 {
             Some(selected) => {
                 let (a, b) = (within(selected.start), within(selected.end));
@@ -232,12 +223,12 @@ impl TextBuffer {
 
     /// To the start of the word before the cursor.
     pub fn move_word_left(&mut self, extend: bool) {
-        self.go(self.previous_word_start(self.cursor()), extend);
+        self.go(previous_word_start(&self.text, self.cursor()), extend);
     }
 
     /// To the end of the word after the cursor.
     pub fn move_word_right(&mut self, extend: bool) {
-        self.go(self.next_word_end(self.cursor()), extend);
+        self.go(next_word_end(&self.text, self.cursor()), extend);
     }
 
     /// To the start of the cursor's line.
@@ -270,30 +261,10 @@ impl TextBuffer {
 
     /// Selects the word at a UTF-8 offset (what a double click selects), or the run of spaces or the mark there.
     pub fn select_word_at(&mut self, offset: usize) {
-        let offset = offset.min(self.text.len());
-        let class_at = |at: usize| self.text[at..].chars().next().map(char_class);
-        let Some(class) = class_at(offset).or_else(|| {
-            let before = self.previous_boundary(offset);
-            (before < offset).then(|| class_at(before)).flatten()
-        }) else {
-            return;
-        };
-        let mut start = offset;
-        while let Some((at, c)) = self.text[..start].char_indices().next_back() {
-            if char_class(c) != class {
-                break;
-            }
-            start = at;
+        if let Some(word) = word_at(&self.text, offset.min(self.text.len())) {
+            self.selected_range = word;
+            self.selection_reversed = false;
         }
-        let mut end = start;
-        for c in self.text[start..].chars() {
-            if char_class(c) != class {
-                break;
-            }
-            end += c.len_utf8();
-        }
-        self.selected_range = start..end;
-        self.selection_reversed = false;
     }
 
     /// Selects the paragraph at a UTF-8 offset (what a triple click selects), without its line break.
@@ -316,7 +287,7 @@ impl TextBuffer {
     /// Deletes the selection, or the word before the cursor.
     pub fn backspace_word(&mut self) {
         if self.selected_range.is_empty() {
-            self.go(self.previous_word_start(self.cursor()), true);
+            self.go(previous_word_start(&self.text, self.cursor()), true);
         }
         self.insert("");
     }
@@ -340,7 +311,7 @@ impl TextBuffer {
     /// Deletes the selection, or the word after the cursor.
     pub fn delete_word(&mut self) {
         if self.selected_range.is_empty() {
-            self.go(self.next_word_end(self.cursor()), true);
+            self.go(next_word_end(&self.text, self.cursor()), true);
         }
         self.insert("");
     }
@@ -459,36 +430,58 @@ impl TextBuffer {
             .next()
             .map_or(self.text.len(), |c| offset + c.len_utf8())
     }
+}
 
-    /// Back over the spaces and marks before `offset`, then over the word before them.
-    fn previous_word_start(&self, offset: usize) -> usize {
-        let mut at = offset;
-        let mut in_word = false;
-        while let Some((start, c)) = self.text[..at].char_indices().next_back() {
-            let word = char_class(c) == CharClass::Word;
-            if in_word && !word {
-                break;
-            }
-            in_word |= word;
-            at = start;
+/// The UTF-8 offset in `text` of a UTF-16 one: back to the start of the character it falls in, and to the end past it.
+pub(crate) fn from_utf16(text: &str, offset: usize) -> usize {
+    let mut utf16 = 0;
+    for (at, c) in text.char_indices() {
+        utf16 += c.len_utf16();
+        if utf16 > offset {
+            return at;
         }
-        at
     }
+    text.len()
+}
 
-    /// Forward over the spaces and marks after `offset`, then over the word after them.
-    fn next_word_end(&self, offset: usize) -> usize {
-        let mut at = offset;
-        let mut in_word = false;
-        for c in self.text[offset..].chars() {
-            let word = char_class(c) == CharClass::Word;
-            if in_word && !word {
-                break;
-            }
-            in_word |= word;
-            at += c.len_utf8();
+/// Back over the spaces and marks before `offset`, then over the word before them.
+pub(crate) fn previous_word_start(text: &str, offset: usize) -> usize {
+    let mut at = offset;
+    let mut in_word = false;
+    while let Some((start, c)) = text[..at].char_indices().next_back() {
+        let word = char_class(c) == CharClass::Word;
+        if in_word && !word {
+            break;
         }
-        at
+        in_word |= word;
+        at = start;
     }
+    at
+}
+
+/// Forward over the spaces and marks after `offset`, then over the word after them.
+pub(crate) fn next_word_end(text: &str, offset: usize) -> usize {
+    let mut at = offset;
+    let mut in_word = false;
+    for c in text[offset..].chars() {
+        let word = char_class(c) == CharClass::Word;
+        if in_word && !word {
+            break;
+        }
+        in_word |= word;
+        at += c.len_utf8();
+    }
+    at
+}
+
+/// The word at `offset`, or the run of spaces or marks there. At the end of the text, the one before it.
+pub(crate) fn word_at(text: &str, offset: usize) -> Option<Range<usize>> {
+    let (before, after) = text.split_at(offset);
+    let class = char_class(after.chars().next().or_else(|| before.chars().next_back())?);
+    let same = |c: char| char_class(c) == class;
+    let start = before.trim_end_matches(same).len();
+    let end = text.len() - after.trim_start_matches(same).len();
+    Some(start..end)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

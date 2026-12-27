@@ -964,6 +964,7 @@ version = "0.3.5"
 dependencies = [
  "gpui",
  "image",
+ "unicode-segmentation",
  "web-time",
 ]
 

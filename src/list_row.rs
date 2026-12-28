@@ -12,7 +12,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, Element, ElementId, FocusHandle, GlobalElementId, InspectorElementId,
     IntoElement, LayoutId, MouseButton, MouseDownEvent, ParentElement, Pixels, Refineable, SharedString, Stateful,
-    Style, StyleRefinement, Styled, Window, div, prelude::*, px,
+    Style, StyleRefinement, Styled, Window, canvas, div, fill, point, prelude::*, px, size,
 };
 
 use crate::focus::{accepts_click, focus_ring, is_focus_visible, keyed_focus};
@@ -57,6 +57,30 @@ impl ListRow {
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
         self
+    }
+
+    /// Connects this row to its parent in a tree. The line runs down at `left`, turns right by `arm` at
+    /// the center and continues down if a sibling follows. Use a zero arm for a line from an ancestor.
+    /// Lines span the 2px gap between rows without taking space or intercepting clicks.
+    pub fn tree_line(self, left: Pixels, arm: Pixels, continues: bool) -> Self {
+        self.child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, cx| {
+                    let color = cx.theme().text_muted.opacity(0.52);
+                    let x = bounds.left() + left;
+                    let y = bounds.center().y;
+                    let top = bounds.top() - px(2.);
+                    let bottom = if continues { bounds.bottom() } else { y + px(1.) };
+                    window.paint_quad(fill(Bounds::new(point(x, top), size(px(1.), bottom - top)), color));
+                    if arm > px(0.) {
+                        window.paint_quad(fill(Bounds::new(point(x + px(1.), y), size(arm, px(1.))), color));
+                    }
+                },
+            )
+            .absolute()
+            .inset_0(),
+        )
     }
 
     /// Adds an element at the row's end, such as an [`crate::IconButton`].

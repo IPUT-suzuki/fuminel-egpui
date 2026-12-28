@@ -30,7 +30,7 @@ pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
         // An app lets the user choose the link and the image.
         let events = cx.subscribe(&editor, |page: &mut PageEditorPage, editor, event, cx| match event {
             PageEditorEvent::PickLink => editor.update(cx, |editor, cx| editor.set_link("chapter-1", cx)),
-            PageEditorEvent::PickImage => editor.update(cx, |editor, cx| editor.insert_image("map", cx)),
+            PageEditorEvent::FillImage(id) => editor.update(cx, |editor, cx| editor.fill_image(*id, "map".into(), cx)),
             PageEditorEvent::OpenLink(target) => {
                 page.opened = format!("Open {target}").into();
                 cx.notify();

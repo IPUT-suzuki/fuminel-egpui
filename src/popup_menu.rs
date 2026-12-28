@@ -129,6 +129,7 @@ pub struct PopupMenu {
     id: ElementId,
     position: Point<Pixels>,
     entries: Vec<Entry>,
+    max_height: Pixels,
     on_close: Option<Handler>,
 }
 
@@ -197,8 +198,15 @@ impl PopupMenu {
             id: id.into(),
             position,
             entries: Vec::new(),
+            max_height: MAX_HEIGHT,
             on_close: None,
         }
+    }
+
+    /// How tall the menu may be before it scrolls, within the available window height.
+    pub(crate) fn max_height(mut self, height: Pixels) -> Self {
+        self.max_height = height;
+        self
     }
 
     /// Adds a line of small text, over the actions it is about.
@@ -495,7 +503,7 @@ impl RenderOnce for PopupMenu {
             .track_focus(&handle)
             .on_key_down(on_key)
             .min_w(px(180.))
-            .max_h(MAX_HEIGHT.min(window.viewport_size().height - MARGIN * 2.))
+            .max_h(self.max_height.min(window.viewport_size().height - MARGIN * 2.))
             .overflow_y_scroll()
             .track_scroll(&scroll)
             .opacity(shown)

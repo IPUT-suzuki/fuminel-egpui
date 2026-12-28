@@ -119,7 +119,7 @@ fn the_slash_lists_what_can_be_put_in(cx: &mut TestAppContext) {
     // Moved along, and closed: then Enter is only Enter.
     cx.simulate_keystrokes("enter");
     cx.simulate_input("／");
-    cx.simulate_keystrokes("down down down down enter");
+    cx.simulate_keystrokes("down down down down down down down enter");
     cx.simulate_input("b /");
     cx.simulate_keystrokes("escape enter");
     assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- ");
@@ -127,13 +127,70 @@ fn the_slash_lists_what_can_be_put_in(cx: &mut TestAppContext) {
     cx.simulate_input("1/");
     cx.simulate_keystrokes("enter");
     assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- 1/\n- ");
-    // An image is the owner's to choose.
+    // Choosing Image reserves a place. The file picker only opens on pressing it.
     events.borrow_mut().clear();
     cx.simulate_input("/image");
     cx.simulate_keystrokes("enter");
-    assert!(events.borrow().contains(&PageEditorEvent::PickImage));
-    editor.update(cx, |editor, cx| editor.insert_image("key", cx));
-    assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- 1/\n![](key)\n");
+    assert!(
+        !events
+            .borrow()
+            .iter()
+            .any(|e| matches!(e, PageEditorEvent::FillImage(_)))
+    );
+    assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- 1/\n![]()");
+}
+
+#[gpui::test]
+fn plus_and_slash_offer_the_same_blocks_in_the_same_order(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("", cx);
+    let cx = &mut cx;
+    let pick = |index: usize, cx: &mut VisualTestContext| {
+        for _ in 0..index {
+            cx.simulate_keystrokes("down");
+        }
+        cx.simulate_keystrokes("enter");
+        draw(cx);
+    };
+    for index in 0..13 {
+        editor.update(cx, |e, cx| e.set_blocks(vec![Block::default()], cx));
+        put(&editor, Pos::text(0, 0), cx);
+        let plus = point_of(&editor, Pos::text(0, 0), cx) - point(px(34.), px(0.));
+        cx.simulate_click(plus, Modifiers::default());
+        draw(cx);
+        // The popup starts with no highlighted item.
+        pick(index + 1, cx);
+        let expected = editor.read_with(cx, |e, _| e.blocks().to_vec());
+        editor.update(cx, |e, cx| e.set_blocks(vec![Block::default()], cx));
+        put(&editor, Pos::text(0, 0), cx);
+        cx.simulate_input("／");
+        pick(index, cx);
+        editor.read_with(cx, |e, _| assert_eq!(e.blocks(), &expected, "item {index}"));
+    }
+}
+
+#[gpui::test]
+fn slash_keeps_free_text_and_can_continue_below_columns(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("メモ", cx);
+    let cx = &mut cx;
+    cx.simulate_keystrokes("end");
+    cx.simulate_input("/にれつ");
+    cx.simulate_keystrokes("enter");
+    editor.read_with(cx, |e, _| {
+        assert_eq!(e.blocks()[0].line.text, "メモ");
+        assert!(e.blocks()[1].column.unwrap().right);
+    });
+    cx.simulate_input("/たちえ");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("横顔");
+    cx.simulate_input("／した");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("続き");
+    editor.read_with(cx, |e, _| {
+        assert_eq!(e.blocks()[1].kind, BlockKind::Image { key: String::new() });
+        assert_eq!(e.blocks()[1].line.text, "横顔");
+        assert!(e.blocks()[2].column.is_none());
+        assert_eq!(e.blocks()[2].line.text, "続き");
+    });
 }
 
 // The keys of the list are the IME's while it composes what narrows it.

@@ -109,8 +109,6 @@ pub enum PageEditorEvent {
     Blur,
     /// A link was pressed: what it was given to [`PageEditor::set_link`] with.
     OpenLink(String),
-    /// The user wants to put an image in: let them choose one, and call [`PageEditor::insert_image`].
-    PickImage,
     /// An empty image was pressed. Pass the request number to [`PageEditor::fill_image`] after choosing.
     FillImage(u64),
     /// The user wants to make what is selected a link: let them choose where to, and call [`PageEditor::set_link`].
@@ -479,7 +477,7 @@ impl PageEditor {
         }
     }
 
-    /// Puts an image in where the cursor is, as an edit of the user's: what [`PageEditorEvent::PickImage`] asks for.
+    /// Puts a known image at the cursor, as an edit of the user's.
     pub fn insert_image(&mut self, key: impl Into<String>, cx: &mut Context<Self>) {
         if !self.read_only {
             let kind = BlockKind::Image { key: key.into() };
@@ -540,7 +538,7 @@ impl PageEditor {
         let mut written = 0..0;
         self.act(cx, |page| written = write(page));
         let head = self.page.head();
-        if self.slash.is_some() || head.field != Field::Text || !self.page.blocks()[head.block].kind.is_plain() {
+        if self.slash.is_some() || head.field != Field::Text {
             return;
         }
         let before = &self.page.text_of(head.block, Field::Text)[..head.offset];

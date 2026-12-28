@@ -92,25 +92,65 @@ impl PageWords {
     }
 }
 
-/// A kind of row that can be put in.
+/// Both ways of opening the insert menu run exactly the same actions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Insert {
+    Block(BlockKind),
+    Column,
+    BelowColumns,
+}
+
+/// An entry in the insert menu.
 pub(super) struct Choice {
     pub label: SharedString,
     pub icon: IconName,
-    pub kind: BlockKind,
+    pub action: Insert,
     /// What finds it besides its label.
     aliases: &'static str,
 }
 
 /// The kinds of rows, in the order they are offered in.
-pub(super) fn choices(words: &PageWords) -> Vec<Choice> {
+pub(super) fn choices(words: &PageWords, in_column: bool) -> Vec<Choice> {
     let choice = |label: &SharedString, icon, kind, aliases| Choice {
         label: label.clone(),
         icon,
-        kind,
+        action: Insert::Block(kind),
         aliases,
     };
     vec![
-        choice(&words.text, IconName::Type, BlockKind::Text, "text 文 ぶん テキスト"),
+        choice(
+            &words.text,
+            IconName::Type,
+            BlockKind::Text,
+            "text note 文 ぶん テキスト メモ めも",
+        ),
+        choice(
+            &words.property,
+            IconName::Tag,
+            BlockKind::Property { name: String::new() },
+            "property 項目 こうもく 設定 せってい",
+        ),
+        choice(
+            &words.image,
+            IconName::Image,
+            BlockKind::Image { key: String::new() },
+            "image picture 画像 がぞう 絵 え 写真 しゃしん 立ち絵 たちえ",
+        ),
+        if in_column {
+            Choice {
+                label: words.below_columns.clone(),
+                icon: IconName::ArrowDown,
+                action: Insert::BelowColumns,
+                aliases: "below columns 段組みの下 だんぐみのした した 1列 １列",
+            }
+        } else {
+            Choice {
+                label: words.add_column.clone(),
+                icon: IconName::Columns2,
+                action: Insert::Column,
+                aliases: "column columns 列 れつ 右 みぎ 段組み だんぐみ 2列 ２列 にれつ",
+            }
+        },
         choice(
             &words.heading_1,
             IconName::Heading1,
@@ -151,7 +191,7 @@ pub(super) fn choices(words: &PageWords) -> Vec<Choice> {
             &words.quote,
             IconName::TextQuote,
             BlockKind::Quote,
-            "quote 引用 いんよう",
+            "quote 引用 いんよう 台詞 セリフ せりふ",
         ),
         choice(
             &words.divider,
@@ -160,22 +200,10 @@ pub(super) fn choices(words: &PageWords) -> Vec<Choice> {
             "divider hr line 区切り線 くぎりせん",
         ),
         choice(
-            &words.property,
-            IconName::Tag,
-            BlockKind::Property { name: String::new() },
-            "property 項目 こうもく",
-        ),
-        choice(
             &words.table,
             IconName::Table,
             BlockKind::table(3, 3),
-            "table 表 ひょう テーブル",
-        ),
-        choice(
-            &words.image,
-            IconName::Image,
-            BlockKind::Image { key: String::new() },
-            "image picture 画像 がぞう",
+            "table 表 ひょう テーブル 年表 ねんぴょう",
         ),
     ]
 }

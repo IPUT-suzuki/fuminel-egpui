@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
-use crate::popup_menu::{MAX_HEIGHT, PopupMenu, PopupMenuItem, card};
+use crate::popup_menu::{PopupMenu, PopupMenuItem, card};
 use crate::text_input::{TextMenuAction, text_menu};
 use crate::theme::ActiveTheme;
 
@@ -16,11 +16,16 @@ use super::content::{BlockKind, Field, LineColor, LineStyle, numbers};
 use super::element::{CELL, FieldElement, Frame, GUTTER, INDENT, QUOTE};
 use super::grid::{Landing, SEAM};
 use super::page::TableEdit;
-use super::words::{Choice, PageWords, choices};
+use super::words::{Choice, Insert, PageWords, choices};
 use super::{Grip, Menu, PageEditor, PageEditorEvent, Slash};
 
 /// How near the window's edges what floats comes.
 const MARGIN: Pixels = px(8.);
+
+/// The full set of insertions fits on a desktop. On smaller screens both menus scroll.
+fn menu_height(count: usize) -> Pixels {
+    px(30.) * count as f32 + px(10.)
+}
 
 impl Render for PageEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -571,56 +576,27 @@ impl PageEditor {
             )
     }
 
+    fn insertions(&self, block: usize, cx: &Context<Self>) -> Vec<Choice> {
+        choices(&PageWords::get(cx), self.page.blocks()[block].column.is_some())
+    }
+
     fn add_menu(&self, position: Point<Pixels>, block: usize, cx: &mut Context<Self>) -> PopupMenu {
-        let words = PageWords::get(cx);
-        let mut kinds = choices(&words);
-        kinds.retain(|choice| !matches!(choice.kind, BlockKind::Heading(1 | 3) | BlockKind::Numbered));
-        kinds.sort_by_key(|choice| match choice.kind {
-            BlockKind::Text => 0,
-            BlockKind::Property { .. } => 1,
-            BlockKind::Image { .. } => 2,
-            BlockKind::Heading(2) => 3,
-            BlockKind::Todo(_) => 4,
-            _ => 5,
-        });
+        let choices = self.insertions(block, cx);
         let editor = cx.weak_entity();
-        let menu = PopupMenu::new("add-block", position + point(-px(8.), px(15.)))
-            .items(kinds.into_iter().map(|choice| {
+        PopupMenu::new("add-block", position + point(-px(8.), px(15.)))
+            .max_height(menu_height(choices.len()))
+            .items(choices.into_iter().map(|choice| {
                 let editor = editor.clone();
                 PopupMenuItem::new(choice.label)
                     .icon(Icon::new(choice.icon))
                     .on_select(move |_, cx| {
                         editor
                             .update(cx, |this, cx| {
-                                this.change(cx, |page| page.add_at(block, choice.kind.clone()))
+                                this.change(cx, |page| page.insert_choice(block, choice.action.clone()))
                             })
                             .ok();
                     })
             }))
-            .separator();
-        let inside = self.page.blocks()[block].column.is_some();
-        let label = if inside { words.below_columns } else { words.add_column };
-        menu.item(
-            PopupMenuItem::new(label)
-                .icon(Icon::new(if inside {
-                    IconName::ArrowDown
-                } else {
-                    IconName::Columns2
-                }))
-                .on_select(move |_, cx| {
-                    editor
-                        .update(cx, |this, cx| {
-                            this.change(cx, |page| {
-                                if inside {
-                                    page.below_columns(block)
-                                } else {
-                                    page.add_column(block)
-                                }
-                            })
-                        })
-                        .ok();
-                }),
-        )
     }
 
     /// The handle of a row, which shows while the pointer is on the row.
@@ -801,7 +777,7 @@ impl PageEditor {
         let query = &text[slash.start..self.page.head().offset];
         let mut query = query.chars();
         query.next();
-        let mut choices = choices(&PageWords::get(cx));
+        let mut choices = self.insertions(slash.block, cx);
         choices.retain(|choice| choice.is_found_by(query.as_str()));
         choices
     }
@@ -832,23 +808,15 @@ impl PageEditor {
         if index >= choices.len() || self.page.is_composing() {
             return;
         }
-        let kind = choices.swap_remove(index).kind;
+        let action = choices.swap_remove(index).action;
         let Some(Slash { block, start, .. }) = self.slash.take() else {
             return;
         };
         let written = start..self.page.head().offset;
-        let picks = matches!(kind, BlockKind::Image { .. });
-        self.act(cx, |page| {
+        self.change(cx, |page| {
             page.take_back(written);
-            if kind.is_plain() {
-                page.set_kind(block..block + 1, &kind);
-            } else if !picks {
-                page.insert_row(super::Block::new(kind, ""));
-            }
+            page.insert_choice(block, action);
         });
-        if picks {
-            cx.emit(PageEditorEvent::PickImage);
-        }
     }
 
     fn render_slash(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -861,8 +829,11 @@ impl PageEditor {
         let theme = cx.theme().clone();
         let current = slash.current.min(choices.len() - 1);
         // It does not cover the row: with no room under it, it is over it.
-        let height = (px(30.) * choices.len() as f32 + px(10.)).min(MAX_HEIGHT);
-        let over = at.y + height + MARGIN > window.viewport_size().height;
+        let height = menu_height(choices.len());
+        let below = window.viewport_size().height - at.y - MARGIN - px(4.);
+        let above = at.y - line_height - MARGIN - px(4.);
+        let over = height > below && above > below;
+        let available = if over { above } else { below };
         let position = if over {
             at - point(px(0.), line_height + px(4.))
         } else {
@@ -886,12 +857,12 @@ impl PageEditor {
                     }),
                 )
         });
-        let card = card(&theme).relative().min_w(px(200.)).child(
+        let card = card(&theme).relative().min_w(px(180.)).child(
             div()
                 .id("choices")
                 .flex()
                 .flex_col()
-                .max_h(MAX_HEIGHT - px(10.))
+                .max_h((available - px(10.)).max(px(30.)))
                 .overflow_y_scroll()
                 .track_scroll(&slash.scroll)
                 .children(rows),
@@ -977,17 +948,23 @@ impl PageEditor {
             None
         };
         if blocks.iter().any(|block| block.kind.flows()) {
-            let kinds = choices(&words)
-                .into_iter()
-                .filter(|choice| choice.kind.is_plain())
-                .map(|choice| {
-                    let (kind, one) = (choice.kind, blocks.len() == 1);
-                    let same = one && std::mem::discriminant(&blocks[0].kind) == std::mem::discriminant(&kind);
-                    let checked = same && !matches!((&blocks[0].kind, &kind), (BlockKind::Heading(a), BlockKind::Heading(b)) if a != b);
+            let kinds = choices(&words, false).into_iter().filter_map(|choice| {
+                let Insert::Block(kind) = choice.action else {
+                    return None;
+                };
+                if !kind.is_plain() {
+                    return None;
+                }
+                let one = blocks.len() == 1;
+                let same = one && std::mem::discriminant(&blocks[0].kind) == std::mem::discriminant(&kind);
+                let checked = same
+                    && !matches!((&blocks[0].kind, &kind), (BlockKind::Heading(a), BlockKind::Heading(b)) if a != b);
+                Some(
                     item(&choice.label, Box::new(move |page, rows| page.set_kind(rows, &kind)))
                         .icon(Icon::new(choice.icon))
-                        .checked(checked)
-                });
+                        .checked(checked),
+                )
+            });
             let turn = PopupMenuItem::new(words.turn_into.clone()).icon(Icon::new(IconName::RefreshCw));
             menu = menu.item(turn.submenu(kinds));
         }

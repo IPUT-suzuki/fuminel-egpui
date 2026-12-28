@@ -10,6 +10,7 @@ use super::content::{Block, BlockKind, Field, Line, LineStyle, next_grapheme, on
 use super::diff;
 use super::history::{History, Step};
 use super::markdown;
+use super::words::Insert;
 use super::{PageColumn, grid::Landing};
 
 /// The deepest a row of a list goes.
@@ -1146,10 +1147,15 @@ impl Page {
         }
     }
 
-    /// Inserting from the + of a block is independent of the previous text selection.
-    pub fn add_at(&mut self, block: usize, kind: BlockKind) {
+    /// Use the current blank line or preserve what was already written and add below it.
+    pub fn insert_choice(&mut self, block: usize, action: Insert) {
+        let kind = match action {
+            Insert::Column => return self.add_column(block),
+            Insert::BelowColumns => return self.below_columns(block),
+            Insert::Block(kind) => kind,
+        };
         let current = &self.blocks[block];
-        let empty = current.kind == BlockKind::Text && current.line.text.is_empty() && current.hint.is_empty();
+        let empty = current.is_blank() && current.hint.is_empty();
         let at = block + usize::from(!empty);
         let mut row = Block::new(kind, "");
         row.column = current.column;

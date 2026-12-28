@@ -367,13 +367,14 @@ impl PageEditor {
         });
         if event.click_count == 1 {
             self.visual_row = row;
+            self.pointer = event.position;
             self.selecting = Some(event.position);
             self.pressed_link = self.link_at(event.position).filter(|_| !event.modifiers.shift);
         }
     }
 
     /// The mouse moved anywhere in the window.
-    pub(super) fn mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         if self.selecting.is_none() && self.grip.is_none() {
             return;
         }
@@ -385,11 +386,16 @@ impl PageEditor {
             return;
         }
         self.pointer = event.position;
-        self.drag(window, cx);
+        self.drag(cx);
+        // Start scrolling even when the selection already ends at the edge.
+        let view = self.list.viewport_bounds();
+        if self.pointer.y < view.top() || self.pointer.y > view.bottom() {
+            cx.notify();
+        }
     }
 
     /// Selects up to the pointer, or shows where the rows held would go.
-    pub(super) fn drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn drag(&mut self, cx: &mut Context<Self>) {
         let at = self.pointer;
         let far = |from: Point<Pixels>| (at.x - from.x).abs().max((at.y - from.y).abs()) > px(4.);
         if let Some(from) = self.selecting {
@@ -423,10 +429,6 @@ impl PageEditor {
             }
             cx.notify();
         }
-        let view = self.list.viewport_bounds();
-        if at.y < view.top() || at.y > view.bottom() {
-            window.request_animation_frame();
-        }
     }
 
     /// While something is dragged past the top or the bottom, scrolls on that way.
@@ -437,9 +439,9 @@ impl PageEditor {
             return;
         }
         self.list.scroll_by((past / 4.).clamp(px(-24.), px(24.)));
-        cx.on_next_frame(window, |this, window, cx| {
+        cx.on_next_frame(window, |this, _, cx| {
             if this.selecting.is_some() || this.grip.is_some() {
-                this.drag(window, cx);
+                this.drag(cx);
                 cx.notify();
             }
         });

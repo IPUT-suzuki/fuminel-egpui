@@ -115,9 +115,9 @@ impl PageEditor {
                     window.handle_input(&focus, ElementInputHandler::new(bounds, editor.clone()), cx);
                 }
                 let weak = editor.downgrade();
-                window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                     if phase.capture() {
-                        weak.update(cx, |this, cx| this.mouse_move(event, window, cx)).ok();
+                        weak.update(cx, |this, cx| this.mouse_move(event, cx)).ok();
                     }
                 });
                 let weak = editor.downgrade();

@@ -40,7 +40,7 @@ impl Pos {
         }
     }
 
-    fn start_of(blocks: &[Block], block: usize) -> Self {
+    pub(super) fn start_of(blocks: &[Block], block: usize) -> Self {
         Self {
             block,
             field: blocks[block].first_field(),
@@ -468,6 +468,7 @@ impl Page {
                         depth: if range.start > 0 { 0 } else { row.depth },
                         line: row.line.slice(range.clone()),
                         hint: String::new(),
+                        span: 0,
                     },
                     _ => row.clone(),
                 }
@@ -1036,6 +1037,18 @@ impl Page {
         }
     }
 
+    pub fn set_span(&mut self, rows: Range<usize>, span: u8) {
+        let mut new = self.blocks[rows.clone()].to_vec();
+        for block in &mut new {
+            if !matches!(block.kind, BlockKind::Table { .. } | BlockKind::Divider) {
+                block.span = span.min(4);
+            }
+        }
+        if self.blocks[rows.clone()] != new {
+            self.edit(rows, new, self.selection, false);
+        }
+    }
+
     pub fn duplicate(&mut self, rows: Range<usize>) {
         let new = self.blocks[rows.clone()].to_vec();
         let after = Selection {
@@ -1095,9 +1108,10 @@ impl Page {
     pub fn insert_row(&mut self, row: Block) {
         self.commit();
         let block = self.head().block;
-        let replaced = usize::from(self.blocks[block].is_blank());
+        let current = &self.blocks[block];
+        let replaced = usize::from(current.is_blank() && current.span == 0 && current.hint.is_empty());
         let at = block + 1 - replaced;
-        let on = matches!(row.kind, BlockKind::Divider | BlockKind::Image { .. });
+        let on = row.span == 0 && matches!(row.kind, BlockKind::Divider | BlockKind::Image { .. });
         let after = Pos {
             block: at + usize::from(on),
             field: if on { Field::Text } else { row.first_field() },

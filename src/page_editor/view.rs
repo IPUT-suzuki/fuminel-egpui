@@ -31,7 +31,7 @@ impl Render for PageEditor {
         self.scroll_by_drag(window, cx);
         if self.follow {
             let view = self.list.viewport_bounds();
-            let row = self.page.head().block;
+            let row = self.grid.row(self.page.head().block);
             let bounds = self.list.bounds_for_item(row);
             if !bounds.is_some_and(|row| row.bottom() > view.top() && row.top() < view.bottom()) {
                 self.list.scroll_to_reveal_item(row);
@@ -107,6 +107,7 @@ impl PageEditor {
                         frame.width = width;
                         frame.left = bounds.left() + ((bounds.size.width - width) / 2.).floor();
                     }
+                    this.reflow(width, false);
                     this.painted.clear();
                 });
             },
@@ -135,15 +136,29 @@ impl PageEditor {
     /// The room above and below a row that is of the page. The rows at its ends have it: that of the list would not scroll.
     pub(super) fn padding_of(&self, block: usize) -> (Pixels, Pixels) {
         let (top, bottom) = self.padding;
-        let last = block + 1 == self.page.blocks().len();
+        let last = self.grid.blocks(block).end == self.page.blocks().len();
         (
             if block == 0 { top } else { px(0.) },
             if last { bottom } else { px(0.) },
         )
     }
 
-    fn render_row(&mut self, block: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let (Some(frame), Some(row)) = (self.frame.clone(), self.page.blocks().get(block)) else {
+    fn render_row(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let blocks = self.grid.blocks(index);
+        let (top, bottom) = self.padding_of(index);
+        let mut row = div().w_full().pt(top).pb(bottom).flex().justify_center();
+        if self.page.blocks().get(blocks.start).is_some_and(|b| b.span > 0) {
+            let width = self.frame.as_ref().map_or(px(0.), |frame| frame.width);
+            let parts = blocks.map(|block| self.render_block(block, window, cx));
+            row = row.child(div().w(width).flex().gap(super::grid::GAP).py(px(5.)).children(parts));
+        } else {
+            row = row.child(self.render_block(blocks.start, window, cx));
+        }
+        row.into_any_element()
+    }
+
+    fn render_block(&self, block: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let (Some(frame), Some(row)) = (self.block_frame(block), self.page.blocks().get(block)) else {
             return div().into_any_element();
         };
         let theme = cx.theme().clone();
@@ -153,6 +168,7 @@ impl PageEditor {
             block,
             field,
         };
+        let part = row.span > 0;
         let marker = || {
             div()
                 .flex_none()
@@ -213,6 +229,13 @@ impl PageEditor {
                     )
                     .into_any_element()
             }
+            BlockKind::Property { .. } if part => div()
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .child(field(Field::Name))
+                .child(field(Field::Text))
+                .into_any_element(),
             BlockKind::Property { .. } => div()
                 .flex()
                 .child(div().flex_none().w(Self::name_width(&frame)).child(field(Field::Name)))
@@ -287,42 +310,71 @@ impl PageEditor {
         let first_line = self
             .look(block, row.first_field(), cx)
             .map_or(frame.line_height, |look| look.line_height);
-        let (top, bottom) = self.padding_of(block);
+        let (left, right) = if part {
+            (super::grid::LEFT, super::grid::RIGHT)
+        } else {
+            (GUTTER, GUTTER)
+        };
+        if part {
+            above = px(9.);
+        }
         div()
-            .w_full()
-            .pt(top)
-            .pb(bottom)
-            .flex()
-            .justify_center()
-            .child(
-                div()
-                    .group("page-row")
-                    .relative()
-                    .flex_none()
-                    .w(frame.width + GUTTER * 2.)
-                    .px(GUTTER)
-                    .pt(above)
-                    .pb(px(2.))
-                    .child(div().pl(indent).child(contents))
-                    .when(whole, |row| {
-                        let ground = div().absolute().top_0().bottom_0().left(GUTTER).right(GUTTER);
-                        row.child(ground.rounded(px(4.)).bg(theme.accent.opacity(0.12)))
-                    })
-                    .when(!self.read_only, |row| {
-                        row.child(
+            .group("page-row")
+            .relative()
+            .flex_none()
+            .w(frame.width + left + right)
+            .pl(left)
+            .pr(right)
+            .pt(above)
+            .pb(if part { px(9.) } else { px(2.) })
+            .when(part, |card| {
+                let active = !self.read_only && self.page.head().block == block;
+                card.rounded(px(8.))
+                    .bg(theme.surface_hover.opacity(0.55))
+                    .when(active, |card| {
+                        card.child(
                             div()
                                 .absolute()
-                                .left_0()
-                                .top(above)
-                                .h(first_line)
-                                .flex()
-                                .items_center()
-                                .child(self.render_grip(block, cx)),
+                                .inset_0()
+                                .rounded(px(8.))
+                                .border_1()
+                                .border_color(theme.text_muted.opacity(0.5)),
                         )
                     })
-                    .when(to == Some(block), |row| row.child(line(div()).top_0()))
-                    .when(last && to == Some(block + 1), |row| row.child(line(div()).bottom_0())),
-            )
+            })
+            .child(div().pl(indent).child(contents))
+            .when(whole, |row| {
+                let ground = div().absolute().top_0().bottom_0().left(GUTTER).right(GUTTER);
+                row.child(ground.rounded(px(4.)).bg(theme.accent.opacity(0.12)))
+            })
+            .when(!self.read_only, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top(above)
+                        .h(first_line)
+                        .flex()
+                        .items_center()
+                        .child(self.render_grip(block, cx)),
+                )
+            })
+            .when(to == Some(block), |row| {
+                if part {
+                    row.child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left(-px(6.))
+                            .w(px(2.))
+                            .bg(theme.indicator_active),
+                    )
+                } else {
+                    row.child(line(div()).top_0())
+                }
+            })
+            .when(last && to == Some(block + 1), |row| row.child(line(div()).bottom_0()))
             .into_any_element()
     }
 
@@ -369,7 +421,7 @@ impl PageEditor {
             .justify_center()
             .rounded(px(4.))
             .cursor(CursorStyle::OpenHand)
-            .when(!held, |grip| {
+            .when(!held && self.page.blocks()[block].span == 0, |grip| {
                 grip.opacity(0.).group_hover("page-row", |grip| grip.opacity(1.))
             })
             .hover(|grip| grip.bg(hover))
@@ -383,8 +435,14 @@ impl PageEditor {
                     }
                     window.focus(&this.focus, cx);
                     this.pointer = event.position;
+                    let rows = this.page.rows_with(block);
+                    if this.page.blocks()[block].span > 0 && rows.len() == 1 && this.page.head().block != block {
+                        this.act(cx, |page| {
+                            page.select(super::page::Pos::start_of(page.blocks(), block), false)
+                        });
+                    }
                     this.grip = Some(Grip {
-                        rows: this.page.rows_with(block),
+                        rows,
                         from: event.position,
                         to: None,
                     });
@@ -686,6 +744,35 @@ impl PageEditor {
             })
         };
         let mut menu = PopupMenu::new("page-rows", position);
+        if blocks.iter().any(|b| b.span > 0) {
+            menu = menu
+                .item(
+                    item(
+                        &words.move_before,
+                        Box::new(|page, rows| {
+                            if let Some(to) = rows.start.checked_sub(1) {
+                                page.move_rows(rows, to);
+                            }
+                        }),
+                    )
+                    .icon(Icon::new(IconName::ArrowLeft))
+                    .disabled(rows.start == 0),
+                )
+                .item(
+                    item(
+                        &words.move_after,
+                        Box::new(|page, rows| {
+                            let to = rows.end + 1;
+                            if to <= page.blocks().len() {
+                                page.move_rows(rows, to);
+                            }
+                        }),
+                    )
+                    .icon(Icon::new(IconName::ArrowRight))
+                    .disabled(rows.end == self.page.blocks().len()),
+                )
+                .separator();
+        }
         if blocks.iter().any(|block| block.kind.flows()) {
             let kinds = choices(&words)
                 .into_iter()

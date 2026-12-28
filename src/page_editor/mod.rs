@@ -69,6 +69,7 @@
 mod content;
 mod diff;
 mod element;
+mod grid;
 mod history;
 mod input;
 mod markdown;
@@ -154,6 +155,7 @@ pub struct PageEditor {
     /// The room above the first row and below the last.
     padding: (Pixels, Pixels),
     image: Option<DrawImage>,
+    grid: grid::Grid,
     list: ListState,
     /// The number of each row that is in a numbered list; empty until counted again.
     numbers: Vec<u32>,
@@ -235,6 +237,7 @@ impl PageEditor {
             max_width: None,
             padding: (px(0.), px(0.)),
             image: None,
+            grid: grid::Grid::default(),
             list: ListState::new(1, ListAlignment::Top, px(200.)).with_uniform_item_height(px(28.)),
             numbers: Vec::new(),
             frame: None,
@@ -422,6 +425,25 @@ impl PageEditor {
         self.menu.is_some() || self.focus.is_focused(window)
     }
 
+    /// Adds a part at an empty line or immediately after the current block, as a single undoable edit.
+    pub fn insert_part(&mut self, mut part: Block, cx: &mut Context<Self>) {
+        part.tidy();
+        self.change(cx, |page| page.insert_row(part));
+    }
+
+    /// The width of the block at the cursor in quarters, or zero for a normal line.
+    /// Tables and dividers always occupy a row of their own.
+    pub fn part_width(&self) -> Option<u8> {
+        let row = &self.page.blocks()[self.page.head().block];
+        (!matches!(row.kind, BlockKind::Table { .. } | BlockKind::Divider)).then_some(row.span)
+    }
+
+    /// Sets the width of the block at the cursor. Zero returns it to the normal flow of text.
+    pub fn set_part_width(&mut self, span: u8, cx: &mut Context<Self>) {
+        let block = self.page.head().block;
+        self.change(cx, |page| page.set_span(block..block + 1, span));
+    }
+
     /// Puts an image in where the cursor is, as an edit of the user's: what [`PageEditorEvent::PickImage`] asks for.
     pub fn insert_image(&mut self, key: impl Into<String>, cx: &mut Context<Self>) {
         if !self.read_only {
@@ -523,8 +545,20 @@ impl PageEditor {
 
     /// Tells the list which rows changed.
     fn take_changes(&mut self) {
-        for (range, count) in self.page.take_changes() {
-            if range.len() == count {
+        let changes = self.page.take_changes();
+        if self.page.take_reshaped() {
+            self.numbers.clear();
+            let width = self.frame.as_ref().map_or(px(0.), |frame| frame.width);
+            if self.reflow(width, true) {
+                return;
+            }
+        }
+        for (range, count) in changes {
+            if self.grid.active() {
+                let start = self.grid.row(range.start);
+                let end = self.grid.row(range.end.saturating_sub(1));
+                self.list.remeasure_items(start..end + 1);
+            } else if range.len() == count {
                 self.list.remeasure_items(range);
             } else {
                 // The rows after it are no longer where they were painted.
@@ -538,9 +572,6 @@ impl PageEditor {
                     }
                 }
             }
-        }
-        if self.page.take_reshaped() {
-            self.numbers.clear();
         }
     }
 

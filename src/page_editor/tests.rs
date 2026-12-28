@@ -474,3 +474,50 @@ fn only_an_empty_page_shows_its_placeholder(cx: &mut TestAppContext) {
     });
     assert_eq!(shown(cx), "案内");
 }
+
+#[gpui::test]
+fn parts_share_a_row_and_keep_their_own_input_and_undo(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("", cx);
+    let cx = &mut cx;
+    for name in ["年齢", "仕事"] {
+        let part = Block {
+            span: 2,
+            ..Block::new(BlockKind::Property { name: name.into() }, "")
+        };
+        editor.update(cx, |editor, cx| editor.insert_part(part, cx));
+        draw(cx);
+    }
+    let a = point_of(&editor, Pos::text(0, 0), cx);
+    let b = point_of(&editor, Pos::text(1, 0), cx);
+    assert_eq!(a.y, b.y);
+    assert!(b.x > a.x);
+    cx.simulate_click(b, Modifiers::default());
+    cx.simulate_input("灯台守");
+    editor.read_with(cx, |editor, _| {
+        assert_eq!(editor.blocks().len(), 2);
+        assert_eq!(editor.blocks()[1].line.text, "灯台守");
+    });
+    editor.update(cx, |editor, cx| editor.set_part_width(4, cx));
+    assert!(point_of(&editor, Pos::text(1, 0), cx).y > a.y);
+    editor.update(cx, |editor, cx| editor.undo(cx));
+    assert_eq!(point_of(&editor, Pos::text(1, 0), cx), b);
+    editor.update(cx, |editor, cx| editor.set_max_width(Some(px(220.)), cx));
+    assert!(point_of(&editor, Pos::text(1, 0), cx).y > a.y);
+}
+
+#[gpui::test]
+fn dragging_a_part_sideways_keeps_the_other_part_and_undo(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("", cx);
+    let cx = &mut cx;
+    let parts = ["朝", "夜"].map(|text| Block {
+        span: 2,
+        ..Block::text(text)
+    });
+    editor.update(cx, |editor, cx| editor.set_blocks(parts.to_vec(), cx));
+    let first = point_of(&editor, Pos::text(0, 0), cx);
+    let second = point_of(&editor, Pos::text(1, 0), cx);
+    drag(second - point(px(14.), px(0.)), first, cx);
+    assert_eq!(text(&editor, cx), "夜\n朝");
+    editor.update(cx, |editor, cx| editor.undo(cx));
+    editor.read_with(cx, |editor, _| assert_eq!(editor.blocks(), &parts));
+}

@@ -262,9 +262,28 @@ impl PageEditor {
                 return Some((pos.block, next));
             }
         }
-        let block = if up { pos.block.checked_sub(1)? } else { pos.block + 1 };
+        if blocks[pos.block].span > 0 && matches!(blocks[pos.block].kind, BlockKind::Property { .. }) {
+            match (up, pos.field) {
+                (true, Field::Text) => return Some((pos.block, Field::Name)),
+                (false, Field::Name) => return Some((pos.block, Field::Text)),
+                _ => {}
+            }
+        }
+        let current = self.grid.row(pos.block);
+        let next = if up { current.checked_sub(1)? } else { current + 1 };
+        if next >= self.list.item_count() {
+            return None;
+        }
+        let block = self.block_at_x(next, x);
         let row = blocks.get(block)?;
         let field = match (&row.kind, pos.field) {
+            (BlockKind::Property { .. }, _) if row.span > 0 => {
+                if up {
+                    Field::Text
+                } else {
+                    Field::Name
+                }
+            }
             (BlockKind::Property { .. }, Field::Name) => Field::Name,
             (BlockKind::Table { rows }, _) => {
                 let frame = self.frame.as_ref()?;
@@ -287,7 +306,7 @@ impl PageEditor {
     /// The rows in view, with where each is: without the room above the first and below the last, which are of them.
     pub(super) fn rows_in_view(&self) -> impl Iterator<Item = (usize, Bounds<Pixels>)> {
         let bottom = self.list.viewport_bounds().bottom();
-        (self.list.logical_scroll_top().item_ix..self.page.blocks().len())
+        (self.list.logical_scroll_top().item_ix..self.list.item_count())
             .map_while(|block| {
                 let mut bounds = self.list.bounds_for_item(block)?;
                 let (above, below) = self.padding_of(block);
@@ -298,16 +317,29 @@ impl PageEditor {
             .take_while(move |(_, bounds)| bounds.top() < bottom)
     }
 
+    fn block_at_x(&self, row: usize, x: Pixels) -> usize {
+        let blocks = self.grid.blocks(row);
+        blocks
+            .clone()
+            .rev()
+            .find(|&index| {
+                self.block_frame(index)
+                    .is_some_and(|frame| x >= frame.left - super::grid::LEFT - super::grid::GAP / 2.)
+            })
+            .unwrap_or(blocks.start)
+    }
+
     /// The place closest to a point of the window, and the visual row it is on. Below all the rows, it is the end of the
     /// last.
     fn place_at(&self, at: Point<Pixels>) -> Option<(Pos, Option<usize>)> {
-        let (block, bounds) = self
+        let (row, bounds) = self
             .rows_in_view()
             .find(|(_, bounds)| at.y < bounds.bottom())
             .or_else(|| self.rows_in_view().last())?;
-        if at.y >= bounds.bottom() && block + 1 == self.page.blocks().len() {
-            return Some((Pos::end_of(self.page.blocks(), block), None));
+        if at.y >= bounds.bottom() && row + 1 == self.list.item_count() {
+            return Some((Pos::end_of(self.page.blocks(), self.page.blocks().len() - 1), None));
         }
+        let block = self.block_at_x(row, at.x);
         let far = |bounds: Bounds<Pixels>| {
             let off = |at: Pixels, from: Pixels, to: Pixels| f32::from((from - at).max(at - to).max(px(0.)));
             (
@@ -419,11 +451,31 @@ impl PageEditor {
         {
             let to = self
                 .rows_in_view()
-                .find(|(_, bounds)| at.y < bounds.center().y)
-                .map_or_else(
-                    || self.rows_in_view().last().map_or(0, |(block, _)| block + 1),
-                    |(block, _)| block,
-                );
+                .find_map(|(row, bounds)| {
+                    if at.y >= bounds.bottom() {
+                        return None;
+                    }
+                    let blocks = self.grid.blocks(row);
+                    if at.y < bounds.top() || self.page.blocks()[blocks.start].span == 0 {
+                        return Some(if at.y < bounds.center().y {
+                            blocks.start
+                        } else {
+                            blocks.end
+                        });
+                    }
+                    let end = blocks.end;
+                    Some(
+                        blocks
+                            .into_iter()
+                            .find(|&block| self.block_frame(block).is_some_and(|f| at.x < f.left + f.width / 2.))
+                            .unwrap_or(end),
+                    )
+                })
+                .unwrap_or_else(|| {
+                    self.rows_in_view()
+                        .last()
+                        .map_or(0, |(row, _)| self.grid.blocks(row).end)
+                });
             if let Some(grip) = &mut self.grip {
                 grip.to = Some(to);
             }

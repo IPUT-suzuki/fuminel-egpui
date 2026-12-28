@@ -89,7 +89,7 @@ impl PageEditor {
     }
 
     pub(super) fn look(&self, block: usize, field: Field, cx: &App) -> Option<Look> {
-        let frame = self.frame.as_ref()?;
+        let frame = &self.block_frame(block)?;
         let theme = cx.theme();
         let row = &self.page.blocks()[block];
         let mut look = Look {
@@ -119,6 +119,12 @@ impl PageEditor {
                 }
             }
             (BlockKind::Quote, _) => look.left = QUOTE,
+            (BlockKind::Property { .. }, Field::Name) if row.span > 0 => {
+                look.color = theme.text_muted;
+                look.size = (frame.size * 0.85).round();
+                look.line_height = (frame.line_height * 0.8).round();
+            }
+            (BlockKind::Property { .. }, Field::Text) if row.span > 0 => {}
             (BlockKind::Property { .. }, Field::Name) => {
                 look.color = theme.text_muted;
                 look.width = Self::name_width(frame) - px(8.);
@@ -167,7 +173,14 @@ impl PageEditor {
         if text.is_empty() {
             // One without a line break: it would be several lines.
             let empty_page = self.page.blocks().len() == 1 && row.kind == BlockKind::Text && row.hint.is_empty();
-            let hint: String = if empty_page {
+            let hint: String = if row.span > 0 && (field == Field::Name || row.hint.is_empty()) {
+                let words = super::PageWords::get(cx);
+                match field {
+                    Field::Name => words.part_name.to_string(),
+                    Field::Text => words.part_value.to_string(),
+                    _ => String::new(),
+                }
+            } else if empty_page {
                 self.placeholder.replace(['\n', '\r'], " ")
             } else if field == Field::Text {
                 row.hint.replace(['\n', '\r'], " ")
@@ -288,7 +301,7 @@ impl PageEditor {
             let origin = before.map_or_else(
                 || {
                     point(
-                        self.frame.as_ref().map_or(px(0.), |frame| frame.left) + look.left,
+                        self.block_frame(block).map_or(px(0.), |frame| frame.left) + look.left,
                         px(0.),
                     )
                 },

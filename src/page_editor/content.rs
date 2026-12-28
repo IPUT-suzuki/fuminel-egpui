@@ -13,6 +13,8 @@ use crate::theme::Theme;
 pub struct Block {
     /// What the row is.
     pub kind: BlockKind,
+    /// The width of a part, in quarters of the page. Zero is an ordinary line.
+    pub span: u8,
     /// How deep the row is indented. Only the rows of a list ([`BlockKind::is_list`]) are.
     pub depth: u8,
     /// The text of the row: the contents of a property, the caption of an image. A divider and a table have none.
@@ -288,6 +290,11 @@ impl Block {
 
     /// Puts right what the editor counts on: no line breaks, looks in order, and a table with cells in every place.
     pub(super) fn tidy(&mut self) {
+        self.span = if matches!(self.kind, BlockKind::Table { .. } | BlockKind::Divider) {
+            0
+        } else {
+            self.span.min(4)
+        };
         self.line.tidy();
         match &mut self.kind {
             BlockKind::Property { name } => *name = one_line(name),

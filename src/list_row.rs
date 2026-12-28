@@ -10,9 +10,10 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Div, Element, ElementId, FocusHandle, GlobalElementId, InspectorElementId,
-    IntoElement, LayoutId, MouseButton, MouseDownEvent, ParentElement, Pixels, Refineable, SharedString, Stateful,
-    Style, StyleRefinement, Styled, Window, canvas, div, fill, point, prelude::*, px, size,
+    AnyElement, App, BorderStyle, Bounds, ClickEvent, Corners, Div, Edges, Element, ElementId, FocusHandle,
+    GlobalElementId, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent, ParentElement, Pixels,
+    Refineable, SharedString, Stateful, Style, StyleRefinement, Styled, Window, canvas, div, fill, point, prelude::*,
+    px, quad, size, transparent_black,
 };
 
 use crate::focus::{accepts_click, focus_ring, is_focus_visible, keyed_focus};
@@ -59,7 +60,7 @@ impl ListRow {
         self
     }
 
-    /// Connects this row to its parent in a tree. The line runs down at `left`, turns right by `arm` at
+    /// Connects this row to its parent in a tree. The line runs down at `left`, curves right by `arm` at
     /// the center and continues down if a sibling follows. Use a zero arm for a line from an ancestor.
     /// Lines span the 2px gap between rows without taking space or intercepting clicks.
     pub fn tree_line(self, left: Pixels, arm: Pixels, continues: bool) -> Self {
@@ -69,12 +70,39 @@ impl ListRow {
                 move |bounds, _, window, cx| {
                     let color = cx.theme().text_muted.opacity(0.52);
                     let x = bounds.left() + left;
-                    let y = bounds.center().y;
                     let top = bounds.top() - px(2.);
-                    let bottom = if continues { bounds.bottom() } else { y + px(1.) };
-                    window.paint_quad(fill(Bounds::new(point(x, top), size(px(1.), bottom - top)), color));
-                    if arm > px(0.) {
-                        window.paint_quad(fill(Bounds::new(point(x + px(1.), y), size(arm, px(1.))), color));
+                    let stroke = px(1.);
+                    if arm <= px(0.) {
+                        window.paint_quad(fill(
+                            Bounds::new(point(x, top), size(stroke, bounds.bottom() - top)),
+                            color,
+                        ));
+                        return;
+                    }
+                    // The left and bottom edges form a single, smoothly rounded elbow.
+                    let bottom = bounds.center().y + stroke;
+                    let radius = cx.theme().rounded().min((arm + stroke) / 2.);
+                    window.paint_quad(quad(
+                        Bounds::new(point(x, top), size(arm + stroke, bottom - top)),
+                        Corners {
+                            bottom_left: radius,
+                            ..Default::default()
+                        },
+                        transparent_black(),
+                        Edges {
+                            left: stroke,
+                            bottom: stroke,
+                            ..Default::default()
+                        },
+                        color,
+                        BorderStyle::Solid,
+                    ));
+                    if continues {
+                        let from = bottom - radius;
+                        window.paint_quad(fill(
+                            Bounds::new(point(x, from), size(stroke, bounds.bottom() - from)),
+                            color,
+                        ));
                     }
                 },
             )

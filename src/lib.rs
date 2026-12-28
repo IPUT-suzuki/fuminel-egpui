@@ -375,7 +375,9 @@ pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
 pub use otp_card::{OTPCard, OTPCardStatus, OTPCardTexts};
 pub use otp_input::{OTPInput, OTPInputColors, OTPInputMetrics, OTPInputSelectors};
 pub use package_box::{PackageBox, PackageBoxColors, PackageSlip, PackageSlipItem};
-pub use page_editor::{Block, BlockKind, Line, LineColor, LineStyle, PageEditor, PageEditorEvent, PageWords};
+pub use page_editor::{
+    Block, BlockKind, Line, LineColor, LineStyle, PageColumn, PageEditor, PageEditorEvent, PageWords,
+};
 pub use panel_text::{PanelEmpty, PanelHeading, PanelNote};
 pub use paper_folder::{PaperFolder, PaperFolderSwatch, PaperFolderTone};
 pub use particle_delete::{

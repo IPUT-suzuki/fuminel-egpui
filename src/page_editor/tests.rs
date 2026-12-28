@@ -582,3 +582,59 @@ fn an_empty_image_is_filled_in_place_even_after_moving_the_cursor(cx: &mut TestA
     cx.simulate_click(slot, Modifiers::default());
     assert_eq!(request(), second);
 }
+
+#[gpui::test]
+fn a_column_holds_multiple_lines_and_resizes_as_one_edit(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("絵\n年齢\nメモ", cx);
+    let cx = &mut cx;
+    editor.update(cx, |editor, cx| editor.set_max_width(Some(px(720.)), cx));
+    let first = point_of(&editor, Pos::text(0, 0), cx);
+    let width = editor.read_with(cx, |e, _| e.frame.as_ref().unwrap().width);
+    drag(grip_of(&editor, 1, cx), first + point(width - px(10.), px(0.)), cx);
+    let right = point_of(&editor, Pos::text(1, 0), cx);
+    assert_eq!(first.y, right.y);
+    assert!(right.x > first.x);
+    put(&editor, Pos::text(1, "年齢".len()), cx);
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("仕事");
+    let third = point_of(&editor, Pos::text(2, 0), cx);
+    assert_eq!(third.x, right.x);
+    assert!(third.y > right.y);
+    cx.simulate_click(right, Modifiers::default());
+    cx.simulate_keystrokes("down");
+    editor.read_with(cx, |e, _| assert_eq!(e.page.head().block, 2));
+    let seam = right - point((grid::SEAM + element::GUTTER) / 2., px(0.));
+    drag(seam, seam - point(px(48.), px(0.)), cx);
+    let resized = point_of(&editor, Pos::text(1, 0), cx);
+    assert!(resized.x < right.x);
+    assert_eq!(resized.x, point_of(&editor, Pos::text(2, 0), cx).x);
+    editor.update(cx, |e, cx| e.undo(cx));
+    assert_eq!(right, point_of(&editor, Pos::text(1, 0), cx));
+    editor.update(cx, |e, cx| e.set_max_width(Some(px(280.)), cx));
+    let narrow = point_of(&editor, Pos::text(1, 0), cx);
+    assert!(narrow.y > first.y);
+    editor.update(cx, |e, cx| e.set_max_width(Some(px(720.)), cx));
+    assert_eq!(right, point_of(&editor, Pos::text(1, 0), cx));
+    assert_eq!(text(&editor, cx), "絵\n年齢\n仕事\nメモ");
+}
+
+#[gpui::test]
+fn a_block_dropped_to_the_left_can_move_out_again(cx: &mut TestAppContext) {
+    use super::grid::Landing;
+    let (editor, _, mut cx) = open("一\n二\n三", cx);
+    editor.update(&mut cx, |e, cx| {
+        e.change(cx, |p| p.drop_rows(2..3, Landing::Beside { block: 0, right: false }));
+        assert!(!e.blocks()[0].column.unwrap().right);
+        assert!(e.blocks()[1].column.unwrap().right);
+        e.change(cx, |p| p.drop_rows(2..3, Landing::After(1)));
+        assert_eq!(e.blocks()[2].column, e.blocks()[1].column);
+        e.change(cx, |p| p.drop_rows(0..1, Landing::Outside { block: 2, after: true }));
+        assert!(e.blocks()[2].column.is_none());
+        e.undo(cx);
+        e.change(cx, |p| p.layout_columns(1, None));
+        assert!(e.blocks().iter().all(|b| b.column.is_none()));
+        e.undo(cx);
+        assert!(e.blocks().iter().all(|b| b.column.is_some()));
+    });
+    assert_eq!(text(&editor, &cx), "三\n一\n二");
+}

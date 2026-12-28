@@ -16,7 +16,7 @@ use super::PageEditor;
 use super::content::{BlockKind, Field, LineStyle};
 
 /// The room at each side of the texts. The handle that moves a row is in the left one.
-pub(super) const GUTTER: Pixels = px(28.);
+pub(super) const GUTTER: Pixels = px(44.);
 /// How much further in each level of a list is.
 pub(super) const INDENT: Pixels = px(24.);
 /// How far a quotation is from the bar at its left, with the bar.
@@ -173,7 +173,11 @@ impl PageEditor {
         if text.is_empty() {
             // One without a line break: it would be several lines.
             let empty_page = self.page.blocks().len() == 1 && row.kind == BlockKind::Text && row.hint.is_empty();
-            let hint: String = if row.span > 0 && (field == Field::Name || row.hint.is_empty()) {
+            let hint: String = if (row.span > 0
+                || (row.column.is_some() && row.kind == BlockKind::Text)
+                || matches!(row.kind, BlockKind::Property { .. } | BlockKind::Image { .. }))
+                && (field == Field::Name || row.hint.is_empty())
+            {
                 let words = super::PageWords::get(cx);
                 match field {
                     Field::Name => words.part_name.to_string(),

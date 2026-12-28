@@ -14,6 +14,7 @@ use crate::text_input::TextMenuAction;
 use crate::text_input::buffer::from_utf16;
 
 use super::content::{Block, BlockKind, Field, LineStyle, snap};
+use super::grid::{Landing, SEAM};
 use super::page::{Pos, Reach};
 use super::{Grip, Menu, PageEditor, PageEditorEvent, markdown};
 
@@ -273,11 +274,19 @@ impl PageEditor {
             }
         }
         let current = self.grid.row(pos.block);
-        let next = if up { current.checked_sub(1)? } else { current + 1 };
-        if next >= self.list.item_count() {
-            return None;
-        }
-        let block = self.block_at_x(next, x);
+        let column = self.column_at_x(current, self.block_frame(pos.block)?.left);
+        let block = if up && pos.block > column.start {
+            pos.block - 1
+        } else if !up && pos.block + 1 < column.end {
+            pos.block + 1
+        } else {
+            let next = if up { current.checked_sub(1)? } else { current + 1 };
+            if next >= self.list.item_count() {
+                return None;
+            }
+            let range = self.column_at_x(next, x);
+            if up { range.end - 1 } else { range.start }
+        };
         let row = blocks.get(block)?;
         let field = match (&row.kind, pos.field) {
             (BlockKind::Property { .. }, _) if row.span > 0 => {
@@ -289,8 +298,8 @@ impl PageEditor {
             }
             (BlockKind::Property { .. }, Field::Name) => Field::Name,
             (BlockKind::Table { rows }, _) => {
-                let frame = self.frame.as_ref()?;
-                let column = ((x - frame.left) / self.cell_width(block, frame)).max(0.) as usize;
+                let frame = self.block_frame(block)?;
+                let column = ((x - frame.left) / self.cell_width(block, &frame)).max(0.) as usize;
                 let at = if up { rows.len() - 1 } else { 0 };
                 Field::Cell(at, column.min(rows[0].len() - 1))
             }
@@ -320,6 +329,71 @@ impl PageEditor {
             .take_while(move |(_, bounds)| bounds.top() < bottom)
     }
 
+    fn column_at_x(&self, row: usize, x: Pixels) -> Range<usize> {
+        if let Some(pair) = self.pair(row)
+            && let Some(frame) = &self.frame
+        {
+            return if x < frame.left + pair.width(frame.width) + SEAM / 2. {
+                pair.left
+            } else {
+                pair.right
+            };
+        }
+        let block = self.block_at_x(row, x);
+        block..block + 1
+    }
+
+    fn block_at(&self, row: usize, at: Point<Pixels>) -> usize {
+        let mut column = self.column_at_x(row, at.x);
+        column
+            .find(|i| self.block_bounds.get(i).is_some_and(|bounds| at.y < bounds.bottom()))
+            .unwrap_or(column.end - 1)
+    }
+
+    fn landing(&self, at: Point<Pixels>) -> Option<Landing> {
+        let (row, bounds) = self
+            .rows_in_view()
+            .find(|(_, bounds)| at.y < bounds.bottom())
+            .or_else(|| self.rows_in_view().last())?;
+        let block = self.block_at(row, at);
+        let item = self.page.blocks().get(block)?;
+        let frame = self.block_frame(block)?;
+        let rect = self.block_bounds.get(&block).copied().unwrap_or(bounds);
+        if item.column.is_some() && (at.y < bounds.top() + px(3.) || at.y > bounds.bottom() - px(3.)) {
+            let after = at.y > bounds.center().y;
+            let section = self.grid.blocks(row);
+            return Some(Landing::Outside {
+                block: if after { section.end - 1 } else { section.start },
+                after,
+            });
+        }
+        if item.span > 0 {
+            return Some(if at.x < frame.left + frame.width / 2. {
+                Landing::Before(block)
+            } else {
+                Landing::After(block)
+            });
+        }
+        let x = at.x - frame.left;
+        let edge = (frame.width * 0.18).min(px(95.));
+        if item.column.is_none()
+            && self.frame.as_ref()?.width >= super::grid::PAIR_MIN
+            && at.y > rect.top() + px(3.)
+            && at.y < rect.bottom() - px(3.)
+            && x >= px(0.)
+            && x <= frame.width
+            && (x < edge || x > frame.width - edge)
+            && !self.grip.as_ref()?.rows.contains(&block)
+        {
+            return Some(Landing::Beside { block, right: x > edge });
+        }
+        Some(if at.y < rect.center().y {
+            Landing::Before(block)
+        } else {
+            Landing::After(block)
+        })
+    }
+
     fn block_at_x(&self, row: usize, x: Pixels) -> usize {
         let blocks = self.grid.blocks(row);
         blocks
@@ -342,7 +416,7 @@ impl PageEditor {
         if at.y >= bounds.bottom() && row + 1 == self.list.item_count() {
             return Some((Pos::end_of(self.page.blocks(), self.page.blocks().len() - 1), None));
         }
-        let block = self.block_at_x(row, at.x);
+        let block = self.block_at(row, at);
         let far = |bounds: Bounds<Pixels>| {
             let off = |at: Pixels, from: Pixels, to: Pixels| f32::from((from - at).max(at - to).max(px(0.)));
             (
@@ -410,6 +484,28 @@ impl PageEditor {
 
     /// The mouse moved anywhere in the window.
     pub(super) fn mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if let Some((row, old)) = self.resizing
+            && let Some(frame) = &self.frame
+        {
+            if event.pressed_button.is_none() {
+                self.resizing = None;
+            } else {
+                let room = frame.width - SEAM;
+                if room < px(310.) {
+                    return;
+                }
+                let x = (event.position.x - frame.left - (SEAM - super::element::GUTTER) / 2.)
+                    .clamp(px(155.), room - px(155.));
+                let split = (x / room * 100.).round() as u8;
+                if split == old {
+                    return;
+                }
+                self.resizing = Some((row, split));
+            }
+            self.list.remeasure_items(row..row + 1);
+            cx.notify();
+            return;
+        }
         if self.selecting.is_none() && self.grip.is_none() {
             return;
         }
@@ -452,35 +548,9 @@ impl PageEditor {
             .as_ref()
             .is_some_and(|grip| grip.to.is_some() || far(grip.from))
         {
-            let to = self
-                .rows_in_view()
-                .find_map(|(row, bounds)| {
-                    if at.y >= bounds.bottom() {
-                        return None;
-                    }
-                    let blocks = self.grid.blocks(row);
-                    if at.y < bounds.top() || self.page.blocks()[blocks.start].span == 0 {
-                        return Some(if at.y < bounds.center().y {
-                            blocks.start
-                        } else {
-                            blocks.end
-                        });
-                    }
-                    let end = blocks.end;
-                    Some(
-                        blocks
-                            .into_iter()
-                            .find(|&block| self.block_frame(block).is_some_and(|f| at.x < f.left + f.width / 2.))
-                            .unwrap_or(end),
-                    )
-                })
-                .unwrap_or_else(|| {
-                    self.rows_in_view()
-                        .last()
-                        .map_or(0, |(row, _)| self.grid.blocks(row).end)
-                });
+            let to = self.landing(at);
             if let Some(grip) = &mut self.grip {
-                grip.to = Some(to);
+                grip.to = to;
             }
             cx.notify();
         }
@@ -510,9 +580,15 @@ impl PageEditor {
             }
             cx.notify();
         }
+        if let Some((row, split)) = self.resizing.take()
+            && let Some(pair) = self.pair(row)
+        {
+            self.change(cx, |page| page.layout_columns(pair.left.start, Some(split)));
+            cx.notify();
+        }
         if let Some(Grip { rows, to, .. }) = self.grip.take() {
             match to {
-                Some(to) => self.act(cx, |page| page.move_rows(rows, to)),
+                Some(to) => self.change(cx, |page| page.drop_rows(rows, to)),
                 None => self.menu = Some((event.position, Menu::Rows(rows))),
             }
             cx.notify();

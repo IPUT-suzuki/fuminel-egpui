@@ -10,6 +10,7 @@ use super::content::{Block, BlockKind, Field, Line, LineStyle, next_grapheme, on
 use super::diff;
 use super::history::{History, Step};
 use super::markdown;
+use super::{PageColumn, grid::Landing};
 
 /// The deepest a row of a list goes.
 pub(super) const MAX_DEPTH: u8 = 8;
@@ -469,6 +470,7 @@ impl Page {
                         line: row.line.slice(range.clone()),
                         hint: String::new(),
                         span: 0,
+                        column: None,
                     },
                     _ => row.clone(),
                 }
@@ -626,7 +628,8 @@ impl Page {
     }
 
     /// Puts a row after `block`, with the cursor in it.
-    fn insert_after(&mut self, block: usize, row: Block) {
+    fn insert_after(&mut self, block: usize, mut row: Block) {
+        row.column = self.blocks[block].column;
         let after = Pos {
             block: block + 1,
             field: row.first_field(),
@@ -831,6 +834,7 @@ impl Page {
             (_, kind) => {
                 let new = Block {
                     kind: kind.following(),
+                    column: row.column,
                     depth: if kind.is_list() { row.depth } else { 0 },
                     ..Block::default()
                 };
@@ -1083,6 +1087,143 @@ impl Page {
         self.edit(rows, vec![], after.into(), false);
     }
 
+    fn section(&self, block: usize) -> Range<usize> {
+        let Some(column) = self.blocks[block].column else {
+            return block..block + 1;
+        };
+        let same = |b: &Block| b.column.is_some_and(|c| c.group == column.group);
+        let left = self.blocks[..block].iter().rev().take_while(|b| same(b)).count();
+        let right = self.blocks[block..].iter().take_while(|b| same(b)).count();
+        block - left..block + right
+    }
+
+    fn new_column(&self) -> PageColumn {
+        let group = self
+            .blocks
+            .iter()
+            .filter_map(|b| b.column.map(|c| c.group))
+            .max()
+            .unwrap_or(0)
+            .wrapping_add(1);
+        PageColumn {
+            group,
+            right: false,
+            split: 50,
+        }
+    }
+
+    pub fn add_column(&mut self, block: usize) {
+        let column = self.new_column();
+        let mut left = self.blocks[block].clone();
+        left.span = 0;
+        left.column = Some(column);
+        let right = Block {
+            column: Some(PageColumn { right: true, ..column }),
+            ..Block::default()
+        };
+        self.edit(
+            block..block + 1,
+            vec![left, right],
+            Pos::text(block + 1, 0).into(),
+            false,
+        );
+    }
+
+    pub fn below_columns(&mut self, block: usize) {
+        let end = self.section(block).end;
+        self.edit(end..end, vec![Block::default()], Pos::text(end, 0).into(), false);
+    }
+
+    pub fn layout_columns(&mut self, block: usize, split: Option<u8>) {
+        let range = self.section(block);
+        let mut new = self.blocks[range.clone()].to_vec();
+        for b in &mut new {
+            b.column = b.column.and_then(|col| split.map(|split| PageColumn { split, ..col }));
+            b.span = 0;
+        }
+        if new != self.blocks[range.clone()] {
+            self.edit(range, new, self.selection, false);
+        }
+    }
+
+    /// Inserting from the + of a block is independent of the previous text selection.
+    pub fn add_at(&mut self, block: usize, kind: BlockKind) {
+        let current = &self.blocks[block];
+        let empty = current.kind == BlockKind::Text && current.line.text.is_empty() && current.hint.is_empty();
+        let at = block + usize::from(!empty);
+        let mut row = Block::new(kind, "");
+        row.column = current.column;
+        let after = Pos {
+            block: at,
+            field: row.first_field(),
+            offset: 0,
+        };
+        self.edit(at..block + 1, vec![row], after.into(), false);
+    }
+
+    pub fn drop_rows(&mut self, rows: Range<usize>, landing: Landing) {
+        let (to, target, beside) = match landing {
+            Landing::Before(i) => (i, self.blocks[i].column, None),
+            Landing::After(i) => (i + 1, self.blocks[i].column, None),
+            Landing::Outside { block, after } => {
+                let section = self.section(block);
+                (if after { section.end } else { section.start }, None, None)
+            }
+            Landing::Beside { block, right } => {
+                if rows.contains(&block) {
+                    return;
+                }
+                let column = self.new_column();
+                (
+                    block + usize::from(right),
+                    Some(PageColumn { right, ..column }),
+                    Some((
+                        block,
+                        PageColumn {
+                            right: !right,
+                            ..column
+                        },
+                    )),
+                )
+            }
+        };
+        if rows.start < to && to < rows.end {
+            return;
+        }
+        let mut range = rows.start.min(to)..rows.end.max(to);
+        if let Some((i, _)) = beside {
+            range.start = range.start.min(i);
+            range.end = range.end.max(i + 1);
+        }
+        let mut new = self.blocks[range.clone()].to_vec();
+        if let Some((i, column)) = beside {
+            let anchor = &mut new[i - range.start];
+            anchor.column = Some(column);
+            anchor.span = 0;
+        }
+        let start = rows.start - range.start;
+        for b in &mut new[start..start + rows.len()] {
+            b.column = target;
+            if target.is_some() {
+                b.span = 0;
+            }
+        }
+        let at = if to <= rows.start { to } else { to - rows.len() };
+        if at < rows.start {
+            new[at - range.start..rows.end - range.start].rotate_right(rows.len());
+        } else if at > rows.start {
+            new[start..to - range.start].rotate_left(rows.len());
+        }
+        if self.blocks[range.clone()] != new {
+            let after = Pos {
+                block: at,
+                field: new[at - range.start].first_field(),
+                offset: 0,
+            };
+            self.edit(range, new, after.into(), false);
+        }
+    }
+
     /// Moves rows to before the row `to`.
     pub fn move_rows(&mut self, rows: Range<usize>, to: usize) {
         if (rows.start..=rows.end).contains(&to) {
@@ -1115,13 +1256,15 @@ impl Page {
 
     /// Puts a row that is not a text where the cursor is: in place of an empty row, or after the row. A divider and an
     /// image get a row after them to write on in.
-    pub fn insert_row(&mut self, row: Block) {
+    pub fn insert_row(&mut self, mut row: Block) {
         self.commit();
         let block = self.head().block;
         let current = &self.blocks[block];
+        row.column = current.column;
         let replaced = usize::from(current.is_blank() && current.span == 0 && current.hint.is_empty());
         let at = block + 1 - replaced;
-        let on = row.span == 0 && matches!(row.kind, BlockKind::Divider | BlockKind::Image { .. });
+        let on = row.kind == BlockKind::Divider
+            || (row.span == 0 && matches!(&row.kind, BlockKind::Image { key } if !key.is_empty()));
         let after = Pos {
             block: at + usize::from(on),
             field: if on { Field::Text } else { row.first_field() },
@@ -1129,7 +1272,10 @@ impl Page {
         };
         let mut new = vec![row];
         if on {
-            new.push(Block::default());
+            new.push(Block {
+                column: current.column,
+                ..Block::default()
+            });
         }
         self.edit(at..at + replaced, new, after.into(), false);
     }
@@ -1246,6 +1392,12 @@ impl Page {
             match rows.last_mut().filter(|row| row.kind.flows()) {
                 Some(last) => last.line.append(&tail),
                 None => rows.push(Block::new(BlockKind::Text, tail)),
+            }
+        }
+        if let Some(column) = current.column {
+            for row in &mut rows {
+                row.column = Some(column);
+                row.span = 0;
             }
         }
         self.edit(head.block..head.block + 1, rows, after.into(), joins);

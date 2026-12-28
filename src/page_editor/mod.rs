@@ -89,7 +89,7 @@ use gpui::{
 
 use crate::text_input::BLINK;
 
-pub use content::{Block, BlockKind, Line, LineColor, LineStyle};
+pub use content::{Block, BlockKind, Line, LineColor, LineStyle, PageColumn};
 pub use words::PageWords;
 
 use content::Field;
@@ -125,7 +125,7 @@ struct Grip {
     rows: Range<usize>,
     from: Point<Pixels>,
     /// The row they would go before, once they are dragged.
-    to: Option<usize>,
+    to: Option<grid::Landing>,
 }
 
 enum Menu {
@@ -133,6 +133,7 @@ enum Menu {
     Text,
     /// What can be done with these rows.
     Rows(Range<usize>),
+    Add(usize),
 }
 
 /// The list of what can be put in, opened by the slash at `start` of the row `block`.
@@ -161,6 +162,8 @@ pub struct PageEditor {
     image_request: u64,
     image_slot: Option<usize>,
     grid: grid::Grid,
+    block_bounds: HashMap<usize, Bounds<Pixels>>,
+    resizing: Option<(usize, u8)>,
     list: ListState,
     /// The number of each row that is in a numbered list; empty until counted again.
     numbers: Vec<u32>,
@@ -245,6 +248,8 @@ impl PageEditor {
             image_request: 0,
             image_slot: None,
             grid: grid::Grid::default(),
+            block_bounds: HashMap::new(),
+            resizing: None,
             list: ListState::new(1, ListAlignment::Top, px(200.)).with_uniform_item_height(px(28.)),
             numbers: Vec::new(),
             frame: None,
@@ -339,7 +344,7 @@ impl PageEditor {
         if self.page.blocks().len() != count {
             // They were of rows that may be elsewhere now.
             self.grip = None;
-            if matches!(self.menu, Some((_, Menu::Rows(_)))) {
+            if matches!(self.menu, Some((_, Menu::Rows(_) | Menu::Add(_)))) {
                 self.menu = None;
             }
             self.slash = None;
@@ -384,6 +389,7 @@ impl PageEditor {
         if self.read_only != read_only {
             self.commit(cx);
             self.read_only = read_only;
+            self.resizing = None;
             self.slash = None;
             self.grip = None;
             self.menu = None;
@@ -585,6 +591,7 @@ impl PageEditor {
             }
         }
         if self.page.take_reshaped() {
+            self.resizing = None;
             self.numbers.clear();
             let width = self.frame.as_ref().map_or(px(0.), |frame| frame.width);
             if self.reflow(width, true) {

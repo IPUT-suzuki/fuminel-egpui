@@ -8,6 +8,18 @@ use unicode_segmentation::GraphemeCursor;
 use crate::tailwind;
 use crate::theme::Theme;
 
+/// Which side of a two-column section a block belongs to. Each side is an ordered list of blocks.
+/// Membership is repeated on the rows so a document can save and sync them independently.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PageColumn {
+    /// Local section identifier.
+    pub group: u32,
+    /// The second column, with the first one before it in reading order.
+    pub right: bool,
+    /// The share of space for the left column, in percent.
+    pub split: u8,
+}
+
 /// A row of a page.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Block {
@@ -15,6 +27,8 @@ pub struct Block {
     pub kind: BlockKind,
     /// The width of a part, in quarters of the page. Zero is an ordinary line.
     pub span: u8,
+    /// A column of a section, or None for an independent line.
+    pub column: Option<PageColumn>,
     /// How deep the row is indented. Only the rows of a list ([`BlockKind::is_list`]) are.
     pub depth: u8,
     /// The text of the row: the contents of a property, the caption of an image. A divider and a table have none.

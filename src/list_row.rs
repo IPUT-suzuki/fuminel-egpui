@@ -10,10 +10,10 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, BorderStyle, Bounds, ClickEvent, Corners, Div, Edges, Element, ElementId, FocusHandle,
-    GlobalElementId, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent, ParentElement, Pixels,
-    Refineable, SharedString, Stateful, Style, StyleRefinement, Styled, Window, canvas, div, fill, point, prelude::*,
-    px, quad, size, transparent_black,
+    AnyElement, App, BorderStyle, Bounds, ClickEvent, ContentMask, Corners, Div, Edges, Element, ElementId,
+    FocusHandle, GlobalElementId, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent,
+    ParentElement, Pixels, Refineable, SharedString, Stateful, Style, StyleRefinement, Styled, Window, canvas, div,
+    fill, point, prelude::*, px, quad, size, transparent_black,
 };
 
 use crate::focus::{accepts_click, focus_ring, is_focus_visible, keyed_focus};
@@ -72,18 +72,20 @@ impl ListRow {
                     let x = bounds.left() + left;
                     let top = bounds.top() - px(2.);
                     let stroke = px(1.);
-                    if arm <= px(0.) {
+                    if continues {
                         window.paint_quad(fill(
                             Bounds::new(point(x, top), size(stroke, bounds.bottom() - top)),
                             color,
                         ));
+                    }
+                    if arm <= px(0.) {
                         return;
                     }
                     // The left and bottom edges form a single, smoothly rounded elbow.
-                    let bottom = bounds.center().y + stroke;
+                    let height = bounds.center().y + stroke - top;
                     let radius = cx.theme().rounded().min((arm + stroke) / 2.);
-                    window.paint_quad(quad(
-                        Bounds::new(point(x, top), size(arm + stroke, bottom - top)),
+                    let elbow = quad(
+                        Bounds::new(point(x, top), size(arm + stroke, height)),
                         Corners {
                             bottom_left: radius,
                             ..Default::default()
@@ -96,14 +98,12 @@ impl ListRow {
                         },
                         color,
                         BorderStyle::Solid,
-                    ));
-                    if continues {
-                        let from = bottom - radius;
-                        window.paint_quad(fill(
-                            Bounds::new(point(x, from), size(stroke, bounds.bottom() - from)),
-                            color,
-                        ));
-                    }
+                    );
+                    // Keep the translucent strokes from darkening where they meet.
+                    let clip = continues.then(|| ContentMask {
+                        bounds: Bounds::new(point(x + stroke, top), size(arm, height)),
+                    });
+                    window.with_content_mask(clip, |window| window.paint_quad(elbow));
                 },
             )
             .absolute()

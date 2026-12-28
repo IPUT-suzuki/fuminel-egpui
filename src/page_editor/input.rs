@@ -165,6 +165,9 @@ impl PageEditor {
             "z" if secondary && shift => self.redo(cx),
             "z" if secondary => self.undo(cx),
             "y" if secondary && !mac && !shift => self.redo(cx),
+            "enter" if secondary && self.page.is_empty_image(self.page.head().block) => {
+                self.ask_for_image(self.page.head().block, window, cx);
+            }
             "enter" if plain => self.act(cx, |page| page.enter()),
             // A row has no line breaks.
             "enter" if plain_or_shift => {}

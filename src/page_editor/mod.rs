@@ -111,6 +111,8 @@ pub enum PageEditorEvent {
     OpenLink(String),
     /// The user wants to put an image in: let them choose one, and call [`PageEditor::insert_image`].
     PickImage,
+    /// An empty image was pressed. Pass the request number to [`PageEditor::fill_image`] after choosing.
+    FillImage(u64),
     /// The user wants to make what is selected a link: let them choose where to, and call [`PageEditor::set_link`].
     PickLink,
 }
@@ -155,6 +157,9 @@ pub struct PageEditor {
     /// The room above the first row and below the last.
     padding: (Pixels, Pixels),
     image: Option<DrawImage>,
+    /// A file picker can return after the cursor or the rows have moved.
+    image_request: u64,
+    image_slot: Option<usize>,
     grid: grid::Grid,
     list: ListState,
     /// The number of each row that is in a numbered list; empty until counted again.
@@ -237,6 +242,8 @@ impl PageEditor {
             max_width: None,
             padding: (px(0.), px(0.)),
             image: None,
+            image_request: 0,
+            image_slot: None,
             grid: grid::Grid::default(),
             list: ListState::new(1, ListAlignment::Top, px(200.)).with_uniform_item_height(px(28.)),
             numbers: Vec::new(),
@@ -444,6 +451,28 @@ impl PageEditor {
         self.change(cx, |page| page.set_span(block..block + 1, span));
     }
 
+    fn ask_for_image(&mut self, block: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only || self.page.is_composing() || !self.page.is_empty_image(block) {
+            return;
+        }
+        self.focus(window, cx);
+        if self.page.head().block != block {
+            self.act(cx, |page| page.select(page::Pos::text(block, 0), false));
+        }
+        self.image_request += 1;
+        self.image_slot = Some(block);
+        cx.emit(PageEditorEvent::FillImage(self.image_request));
+    }
+
+    /// Fills the empty image that was pressed. A newer request or removal of the slot cancels the old one.
+    pub fn fill_image(&mut self, request: u64, key: String, cx: &mut Context<Self>) {
+        if self.image_request == request
+            && let Some(block) = self.image_slot.take()
+        {
+            self.change(cx, |page| page.fill_image(block, key));
+        }
+    }
+
     /// Puts an image in where the cursor is, as an edit of the user's: what [`PageEditorEvent::PickImage`] asks for.
     pub fn insert_image(&mut self, key: impl Into<String>, cx: &mut Context<Self>) {
         if !self.read_only {
@@ -546,6 +575,15 @@ impl PageEditor {
     /// Tells the list which rows changed.
     fn take_changes(&mut self) {
         let changes = self.page.take_changes();
+        // Follow edits before the slot, but do not guess which image to fill if the slot itself was replaced.
+        for (old, count) in &changes {
+            let Some(block) = self.image_slot else { break };
+            if old.contains(&block) {
+                self.image_slot = None;
+            } else if old.end <= block {
+                self.image_slot = Some(block - old.len() + count);
+            }
+        }
         if self.page.take_reshaped() {
             self.numbers.clear();
             let width = self.frame.as_ref().map_or(px(0.), |frame| frame.width);

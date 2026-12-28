@@ -282,12 +282,16 @@ impl PageEditor {
             }
             BlockKind::Image { key } => {
                 above = px(8.);
-                let (draw, key) = (self.image.clone(), key.clone());
+                let image = if key.is_empty() {
+                    Some(self.empty_image(block, cx))
+                } else {
+                    self.image.as_ref().map(|draw| draw(key, window, cx))
+                };
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(6.))
-                    .children(draw.map(|draw| draw(&key, window, cx)))
+                    .children(image)
                     .child(field(Field::Text))
                     .into_any_element()
             }
@@ -406,6 +410,40 @@ impl PageEditor {
                     }),
                 )
             })
+    }
+
+    fn empty_image(&self, block: usize, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let words = PageWords::get(cx);
+        let label = if self.read_only {
+            words.image.clone()
+        } else {
+            words.insert_image.clone()
+        };
+        div()
+            .id(("empty-image", block))
+            .w_full()
+            .h(px(108.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface_raised)
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(7.))
+            .text_size(px(13.))
+            .text_color(theme.text_secondary)
+            .child(Icon::new(IconName::Image).size(px(24.)).color(theme.text_secondary))
+            .child(label)
+            .when(!self.read_only, |slot| {
+                slot.cursor_pointer()
+                    .hover(|slot| slot.bg(theme.surface_hover).border_color(theme.text_muted))
+                    .on_mouse_down(MouseButton::Left, |_, window, cx| keep_press(window, cx))
+                    .on_click(cx.listener(move |this, _, window, cx| this.ask_for_image(block, window, cx)))
+            })
+            .into_any_element()
     }
 
     /// The handle of a row, which shows while the pointer is on the row.

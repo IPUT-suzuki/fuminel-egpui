@@ -177,6 +177,7 @@ impl PageEditor {
                 let words = super::PageWords::get(cx);
                 match field {
                     Field::Name => words.part_name.to_string(),
+                    Field::Text if matches!(row.kind, BlockKind::Image { .. }) => words.image_caption.to_string(),
                     Field::Text => words.part_value.to_string(),
                     _ => String::new(),
                 }

@@ -521,3 +521,64 @@ fn dragging_a_part_sideways_keeps_the_other_part_and_undo(cx: &mut TestAppContex
     editor.update(cx, |editor, cx| editor.undo(cx));
     editor.read_with(cx, |editor, _| assert_eq!(editor.blocks(), &parts));
 }
+
+#[gpui::test]
+fn an_empty_image_is_filled_in_place_even_after_moving_the_cursor(cx: &mut TestAppContext) {
+    let (editor, events, mut cx) = open_with(
+        "",
+        |editor| {
+            editor.image(|key, _, _| {
+                assert!(!key.is_empty());
+                div().h(px(50.))
+            })
+        },
+        cx,
+    );
+    let cx = &mut cx;
+    let parts = ["表", "裏"].map(|caption| Block {
+        span: 2,
+        ..Block::new(BlockKind::Image { key: String::new() }, caption)
+    });
+    editor.update(cx, |editor, cx| editor.set_blocks(parts.to_vec(), cx));
+    let slot = point_of(&editor, Pos::text(1, 0), cx) + point(px(40.), -px(50.));
+    assert!(
+        !events
+            .borrow()
+            .iter()
+            .any(|ev| matches!(ev, PageEditorEvent::FillImage(_)))
+    );
+    cx.simulate_click(slot, Modifiers::default());
+    let request = || {
+        events
+            .borrow()
+            .iter()
+            .rev()
+            .find_map(|ev| match ev {
+                PageEditorEvent::FillImage(id) => Some(*id),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let first = request();
+    put(&editor, Pos::text(0, 0), cx);
+    editor.update(cx, |editor, cx| editor.fill_image(first, "photo".into(), cx));
+    let mut filled = parts.clone();
+    filled[1].kind = BlockKind::Image { key: "photo".into() };
+    editor.read_with(cx, |editor, _| assert_eq!(editor.blocks(), &filled));
+    editor.update(cx, |editor, cx| editor.undo(cx));
+    editor.read_with(cx, |editor, _| assert_eq!(editor.blocks(), &parts));
+    draw(cx);
+    cx.simulate_click(slot, Modifiers::default());
+    let second = request();
+    assert_ne!(first, second);
+    editor.update(cx, |editor, cx| {
+        editor.set_blocks(vec![parts[0].clone()], cx);
+        editor.set_blocks(parts.to_vec(), cx);
+        editor.fill_image(second, "late".into(), cx);
+        assert_eq!(editor.blocks(), &parts);
+        editor.set_read_only(true, cx);
+    });
+    draw(cx);
+    cx.simulate_click(slot, Modifiers::default());
+    assert_eq!(request(), second);
+}

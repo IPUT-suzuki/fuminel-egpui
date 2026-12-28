@@ -1037,6 +1037,16 @@ impl Page {
         }
     }
 
+    pub fn is_empty_image(&self, block: usize) -> bool {
+        matches!(self.blocks.get(block).map(|row| &row.kind), Some(BlockKind::Image { key }) if key.is_empty())
+    }
+
+    pub fn fill_image(&mut self, block: usize, key: String) {
+        if !key.is_empty() && self.is_empty_image(block) {
+            self.edit_row(block, self.selection, false, |row| row.kind = BlockKind::Image { key });
+        }
+    }
+
     pub fn set_span(&mut self, rows: Range<usize>, span: u8) {
         let mut new = self.blocks[rows.clone()].to_vec();
         for block in &mut new {

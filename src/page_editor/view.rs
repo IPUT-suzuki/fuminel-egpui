@@ -828,16 +828,25 @@ impl PageEditor {
         let (at, line_height) = self.below(super::page::Pos::text(slash.block, slash.start))?;
         let theme = cx.theme().clone();
         let current = slash.current.min(choices.len() - 1);
-        // It does not cover the row: with no room under it, it is over it.
+        // Keep the slash visible. Near the middle, the whole list can fit beside the query.
         let height = menu_height(choices.len());
-        let below = window.viewport_size().height - at.y - MARGIN - px(4.);
+        let viewport = window.viewport_size();
+        let below = viewport.height - at.y - MARGIN - px(4.);
         let above = at.y - line_height - MARGIN - px(4.);
-        let over = height > below && above > below;
-        let available = if over { above } else { below };
-        let position = if over {
-            at - point(px(0.), line_height + px(4.))
+        let full = viewport.height - MARGIN * 2.;
+        let end = self.below(self.page.head()).map_or(at, |(end, _)| end);
+        let right = at.x.max(end.x) + px(12.);
+        let left = at.x.min(end.x) - px(12.);
+        let beside = height > below.max(above) && height <= full;
+        let width = px(180.);
+        let (position, anchor, available) = if beside && right + width + MARGIN <= viewport.width {
+            (point(right, at.y - line_height), Anchor::TopLeft, full)
+        } else if beside && left >= width + MARGIN {
+            (point(left, at.y - line_height), Anchor::TopRight, full)
+        } else if height > below && above > below {
+            (at - point(px(0.), line_height + px(4.)), Anchor::BottomLeft, above)
         } else {
-            at + point(px(0.), px(4.))
+            (at + point(px(0.), px(4.)), Anchor::TopLeft, below)
         };
         let rows = choices.into_iter().enumerate().map(|(index, choice)| {
             PopupMenuItem::new(choice.label)
@@ -857,7 +866,7 @@ impl PageEditor {
                     }),
                 )
         });
-        let card = card(&theme).relative().min_w(px(180.)).child(
+        let card = card(&theme).relative().min_w(width).child(
             div()
                 .id("choices")
                 .flex()
@@ -869,7 +878,7 @@ impl PageEditor {
         );
         let place = anchored()
             .position(position)
-            .anchor(if over { Anchor::BottomLeft } else { Anchor::TopLeft })
+            .anchor(anchor)
             .snap_to_window_with_margin(MARGIN);
         let card = card.cursor(CursorStyle::Arrow).child(self.note_floating());
         Some(deferred(place.child(card)).with_priority(1).into_any_element())

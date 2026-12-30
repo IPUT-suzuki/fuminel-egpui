@@ -432,3 +432,47 @@ fn tab_goes_through_the_cells_and_indents_a_list() {
     assert!(p.tab(false));
     assert_eq!(p.blocks()[2].depth, 1);
 }
+
+#[test]
+fn live_marks_convert_only_complete_spans_and_keep_the_next_character_plain() {
+    let mut p = page("", (0, 0));
+    p.live = true;
+    keys(&mut p, "## 海");
+    assert_eq!(p.blocks()[0].kind, BlockKind::Heading(2));
+    p.enter();
+    keys(&mut p, "港**南**から~~北~~へ、[[港町]]。");
+    let line = &p.blocks()[1].line;
+    assert_eq!(line.text, "港南から北へ、港町。");
+    assert_eq!(
+        line.marks,
+        vec![
+            (3..6, LineStyle::Bold),
+            (12..15, LineStyle::Strikethrough),
+            (21..27, LineStyle::Link("wiki:港町".into()))
+        ]
+    );
+    assert_eq!(text(&p), "## 海\n港**南**から~~北~~へ、[[港町]]。");
+    p.enter();
+    let range = p.write(None, "- [ ] 船");
+    p.apply_mark(range);
+    assert_eq!(p.blocks()[2], Block::new(BlockKind::Todo(false), "船"));
+}
+
+#[test]
+fn live_marks_wait_for_ime_commit_and_can_be_undone() {
+    let mut p = page("", (0, 0));
+    p.live = true;
+    p.compose(None, "**朝**", None);
+    assert!(p.blocks()[0].line.marks.is_empty());
+    let range = p.commit().unwrap();
+    p.apply_mark(range);
+    assert_eq!(p.blocks()[0].line.text, "朝");
+    p.undo();
+    assert_eq!(p.blocks()[0].line.text, "**朝**");
+    p.redo();
+    assert_eq!(at(&p), (0, 3));
+    p.start_style(LineStyle::Strikethrough);
+    keys(&mut p, "夜");
+    p.enter();
+    assert_eq!(text(&p), "**朝**~~夜~~\n");
+}

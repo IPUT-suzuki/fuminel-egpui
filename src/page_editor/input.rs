@@ -197,7 +197,11 @@ impl PageEditor {
                 });
             }
             "up" | "down" if plain_or_shift => self.move_vertically(key == "up", shift, window, cx),
-            "left" | "right" => self.act(cx, |page| page.step(key == "right", reach, shift)),
+            "left" | "right" => self.act(cx, |page| {
+                if !(plain && key == "right" && page.finish_style()) {
+                    page.step(key == "right", reach, shift)
+                }
+            }),
             "home" | "end" => self.act(cx, |page| page.step(key == "end", Reach::Line, shift)),
             "a" if secondary => self.act(cx, |page| page.select_all()),
             "b" if secondary => self.act(cx, |page| page.toggle_style(&LineStyle::Bold)),
@@ -502,16 +506,28 @@ impl PageEditor {
         if window.default_prevented() {
             return;
         }
+        self.slash = None;
         window.focus(&self.focus, cx);
         // A focusable parent would take the focus next.
         window.prevent_default();
         let Some((pos, row)) = self.place_at(event.position) else {
             return;
         };
-        self.act(cx, |page| match event.click_count {
-            2 => page.select_word(pos),
-            count if count >= 3 => page.select_text(pos),
-            _ => page.select(pos, event.modifiers.shift),
+        self.act(cx, |page| {
+            let before = page.head();
+            let mut pos = pos;
+            if (before.block != pos.block || pos.offset > before.offset)
+                && page.finish_style()
+                && pos.is_in(before.block, before.field)
+            {
+                // The closing pair is gone. Positions after it keep their distance from the new end.
+                pos.offset = page.head().offset + pos.offset.saturating_sub(before.offset + 2);
+            }
+            match event.click_count {
+                2 => page.select_word(pos),
+                count if count >= 3 => page.select_text(pos),
+                _ => page.select(pos, event.modifiers.shift),
+            }
         });
         if event.click_count == 1 {
             self.visual_row = row;

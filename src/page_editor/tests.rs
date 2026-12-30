@@ -800,3 +800,35 @@ fn a_block_dropped_to_the_left_can_move_out_again(cx: &mut TestAppContext) {
     });
     assert_eq!(text(&editor, &cx), "三\n一\n二");
 }
+
+#[gpui::test]
+fn grouped_slash_uses_the_keyboard_without_stealing_normal_text(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open_with(
+        "",
+        |editor| {
+            editor.live_markdown(MarkdownLabels {
+                list: "List".into(),
+                style: "Style".into(),
+                bold: "Bold".into(),
+                strike: "Strike".into(),
+                link: "Link".into(),
+                back: "Back".into(),
+            })
+        },
+        cx,
+    );
+    cx.simulate_input("/");
+    cx.simulate_keystrokes("right down enter");
+    cx.simulate_input("海");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("／");
+    cx.simulate_keystrokes("enter left down enter down down enter");
+    cx.simulate_input("港");
+    cx.simulate_keystrokes("enter enter");
+    cx.simulate_input("1/2 https://a.b/c");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("/");
+    cx.simulate_keystrokes("right escape escape");
+    cx.simulate_input("abc");
+    assert_eq!(text(&editor, &cx), "## 海\n- [ ] 港\n1/2 https://a.b/c\n/abc");
+}

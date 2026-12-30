@@ -64,6 +64,8 @@
 //!   and it is one of them, it is of them all.
 //! - Over what is selected is a band with its looks. ⌘B (Ctrl+B elsewhere) is bold: an app that has
 //!   another use for it leaves it to the editor while [`PageEditor::has_selection`].
+//! - [`PageEditor::live_markdown`] groups slash commands, shows the current heading level in the margin, and turns
+//!   completed bold, strikethrough and link syntax into marks as you type. A `[[name]]` link opens `wiki:name`.
 //! - Bold text and the headings are the same font painted twice, a little apart: they look alike in every script, and
 //!   need no bold font.
 
@@ -91,6 +93,7 @@ use gpui::{
 use crate::text_input::BLINK;
 
 pub use content::{Block, BlockKind, Line, LineColor, LineStyle, PageColumn};
+pub use view::MarkdownLabels;
 pub use words::PageWords;
 
 use content::Field;
@@ -145,6 +148,8 @@ struct Slash {
     start: usize,
     current: usize,
     expanded: bool,
+    child: Option<usize>,
+    linger: Option<Task<()>>,
     scroll: ScrollHandle,
 }
 
@@ -153,6 +158,7 @@ pub struct PageEditor {
     focus: FocusHandle,
     page: Page,
     read_only: bool,
+    markdown: Option<MarkdownLabels>,
     hint_editing: bool,
     placeholder: SharedString,
     font_family: Option<SharedString>,
@@ -230,6 +236,11 @@ impl PageEditor {
             }),
             cx.on_blur(&focus, window, |this, window, cx| {
                 this.commit(cx);
+                if this.markdown.is_some() {
+                    this.change(cx, |page| {
+                        page.finish_style();
+                    });
+                }
                 this.blink = None;
                 this.selecting = None;
                 this.grip = None;
@@ -243,6 +254,7 @@ impl PageEditor {
             focus,
             page: Page::new(),
             read_only: false,
+            markdown: None,
             hint_editing: false,
             placeholder: SharedString::default(),
             font_family: None,
@@ -567,6 +579,9 @@ impl PageEditor {
         let mut written = 0..0;
         self.act(cx, |page| written = write(page));
         let head = self.page.head();
+        if self.markdown.is_some() && self.slash.is_some() && !self.page.is_composing() && !written.is_empty() {
+            self.slash = None;
+        }
         if self.slash.is_some() || head.field != Field::Text {
             return;
         }
@@ -579,12 +594,14 @@ impl PageEditor {
             .chars()
             .next_back()
             .is_some_and(|c| c.is_ascii_alphanumeric() || is_slash(c) || c == ':');
-        if written.contains(&start) && !in_word {
+        if (self.markdown.is_none() || !self.page.is_composing()) && written.contains(&start) && !in_word {
             self.slash = Some(Slash {
                 block: head.block,
                 start,
                 current: 0,
                 expanded: false,
+                child: None,
+                linger: None,
                 scroll: ScrollHandle::new(),
             });
         }

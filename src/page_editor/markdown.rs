@@ -45,6 +45,9 @@ fn write_line(line: &Line) -> String {
             let (open, close) = match style {
                 LineStyle::Bold => ("**", "**".to_owned()),
                 LineStyle::Strikethrough => ("~~", "~~".to_owned()),
+                LineStyle::Link(target) if target.strip_prefix("wiki:") == line.text.get(range.clone()) => {
+                    ("[[", "]]".to_owned())
+                }
                 LineStyle::Link(target) => ("[", format!("]({target})")),
                 LineStyle::Color(_) => return None,
             };
@@ -160,7 +163,7 @@ fn read_row(line: &str) -> Block {
 
 /// Reads the looks in a line: a mark that has no end is a part of the text. So is the `*` of italics, which the page has
 /// not.
-fn read_line(text: &str) -> Line {
+pub(super) fn read_line(text: &str) -> Line {
     let mut line = Line::default();
     let mut rest = text;
     while !rest.is_empty() {
@@ -169,6 +172,12 @@ fn read_line(text: &str) -> Line {
             .find_map(|(mark, style)| {
                 let (inside, after) = enclosed(rest, mark)?;
                 Some((read_line(inside), style, after))
+            })
+            .or_else(|| {
+                let (name, after) = rest.strip_prefix("[[")?.split_once("]]")?;
+                let name = name.trim();
+                (!name.is_empty() && !name.contains(['[', ']']))
+                    .then(|| (Line::from(name), LineStyle::Link(format!("wiki:{name}")), after))
             })
             .or_else(|| {
                 let (name, after) = rest.strip_prefix('[')?.split_once("](")?;
@@ -255,6 +264,12 @@ pub(super) fn typed_mark(row: &Block, written: &Range<usize>) -> Option<(BlockKi
         return Some((BlockKind::Divider, text.len()));
     }
     let (kind, length) = mark(text)?;
+    if kind == BlockKind::Bullet
+        && let Some((todo @ BlockKind::Todo(_), more)) = self::mark(&text[length..])
+        && written.contains(&(length + more - 1))
+    {
+        return Some((todo, length + more));
+    }
     let ends = written.contains(&(length - 1));
     (ends && kind != row.kind && (from_text || (row.kind.is_list() && kind.is_list()))).then_some((kind, length))
 }

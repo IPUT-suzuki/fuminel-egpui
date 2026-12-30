@@ -1,5 +1,8 @@
 //! What a [`PageEditor`] draws: its rows, and what floats over them.
 
+mod live;
+pub use live::MarkdownLabels;
+
 use std::ops::Range;
 
 use gpui::{
@@ -247,7 +250,8 @@ impl PageEditor {
                 line(blocks.clone(), window, cx)
             };
             let last = blocks.end - 1;
-            let add = !self.read_only
+            let add = self.markdown.is_none()
+                && !self.read_only
                 && self.page.blocks()[last].is_tile()
                 && !self.page.blocks().get(blocks.end).is_some_and(|b| b.is_tile());
             row = row.child(
@@ -261,7 +265,8 @@ impl PageEditor {
             );
         } else {
             row = row.child(self.render_block(blocks.start, window, cx));
-            if !self.read_only
+            if self.markdown.is_none()
+                && !self.read_only
                 && index == 0
                 && self.page.blocks().len() == 1
                 && self.page.blocks()[0] == super::Block::default()
@@ -506,6 +511,25 @@ impl PageEditor {
             )
         };
         let measure = cx.weak_entity();
+        let hashes = match row.kind {
+            BlockKind::Heading(level) if self.markdown.is_some() && active && self.shows_selection => Some(
+                div()
+                    .absolute()
+                    .top(above)
+                    .left_0()
+                    .w(left)
+                    .pr(px(8.))
+                    .h(first_line)
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .child("#".repeat(level.clamp(1, 3) as usize)),
+            ),
+            _ => None,
+        };
+        let tools = self.markdown.is_none() || matches!(row.kind, BlockKind::Table { .. });
         let show = active || self.grip.as_ref().is_some_and(|g| g.rows.contains(&block));
         div()
             .group("page-row")
@@ -535,7 +559,8 @@ impl PageEditor {
                 let ground = div().absolute().top_0().bottom_0().left(left).right(right);
                 row.child(ground.rounded(px(4.)).bg(theme.accent.opacity(0.12)))
             })
-            .when(!self.read_only, |row| {
+            .children(hashes)
+            .when(!self.read_only && tools, |row| {
                 row.child(
                     div()
                         .absolute()
@@ -547,7 +572,9 @@ impl PageEditor {
                         .when(!show, |box_| {
                             box_.opacity(0.).group_hover("page-row", |box_| box_.opacity(1.))
                         })
-                        .when(!tile, |tools| tools.child(self.render_add(block, cx)))
+                        .when(!tile && self.markdown.is_none(), |tools| {
+                            tools.child(self.render_add(block, cx))
+                        })
                         .child(self.render_grip(block, cx)),
                 )
             })
@@ -996,6 +1023,9 @@ impl PageEditor {
 
     /// A key while the list of what can be put in is open. Gives whether it took it.
     pub(super) fn on_slash_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.markdown.is_some() {
+            return self.live_key(key, cx);
+        }
         let count = self.slash_choices(cx).len();
         let Some(slash) = self.slash.as_mut().filter(|_| count > 0) else {
             return false;
@@ -1041,6 +1071,9 @@ impl PageEditor {
 
     fn render_slash(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let slash = self.slash.as_ref()?;
+        if let Some(labels) = &self.markdown {
+            return self.live_menu(labels, slash, window, cx);
+        }
         let choices = self.slash_choices(cx);
         if choices.is_empty() || !self.focus.is_focused(window) {
             return None;
@@ -1219,7 +1252,7 @@ impl PageEditor {
                 }))
                 .separator();
         }
-        let layout = if blocks.len() == 1 && blocks[0].is_property() {
+        let layout = if self.markdown.is_some() || (blocks.len() == 1 && blocks[0].is_property()) {
             None
         } else if blocks.len() == 1 && (blocks[0].column.is_some() || blocks[0].span > 0) {
             Some(

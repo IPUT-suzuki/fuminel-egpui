@@ -123,6 +123,7 @@ struct Marked {
 }
 
 pub(super) struct Page {
+    pub(super) live: bool,
     /// Never empty.
     blocks: Vec<Block>,
     selection: Selection,
@@ -141,6 +142,7 @@ pub(super) struct Page {
 impl Page {
     pub fn new() -> Self {
         Self {
+            live: false,
             blocks: vec![Block::default()],
             selection: Pos::text(0, 0).into(),
             marked: None,
@@ -640,14 +642,23 @@ impl Page {
     }
 
     /// Puts a line in at the cursor, with nothing selected.
-    fn insert(&mut self, line: &Line, join: bool) {
+    pub(super) fn insert(&mut self, line: &Line, join: bool) {
         let at = self.head();
         let after = Pos {
             offset: at.offset + line.text.len(),
             ..at
         };
+        let live = self.live && at.field == Field::Text;
         self.edit_row(at.block, after.into(), join, |row| {
-            row.replace(at.field, at.offset..at.offset, line);
+            if live && row.line.marks.iter().any(|(r, _)| r.end == at.offset) {
+                // After a closing Markdown delimiter the next character is plain.
+                let mut left = row.line.slice(0..at.offset);
+                left.append(line);
+                left.append(&row.line.slice(at.offset..row.line.text.len()));
+                row.line = left;
+            } else {
+                row.replace(at.field, at.offset..at.offset, line);
+            }
         });
     }
 
@@ -793,6 +804,16 @@ impl Page {
         }
         let row = &self.blocks[head.block];
         let Some((kind, mark)) = markdown::typed_mark(row, &written) else {
+            if self.live
+                && written.end == head.offset
+                && row
+                    .line
+                    .text
+                    .get(written)
+                    .is_some_and(|s| s.contains(['*', '~', ']', ')']))
+            {
+                self.inline_marks(head);
+            }
             return;
         };
         if kind == BlockKind::Divider {
@@ -812,10 +833,67 @@ impl Page {
             }
             row.kind = kind;
         });
+        if self.live {
+            self.inline_marks(after);
+        }
+    }
+
+    /// Parse only the unstyled run before the caret. Existing marks must survive another conversion.
+    fn inline_marks(&mut self, head: Pos) {
+        let line = &self.blocks[head.block].line;
+        let start = line
+            .marks
+            .iter()
+            .filter(|(range, _)| range.start < head.offset)
+            .map(|(range, _)| range.end)
+            .max()
+            .unwrap_or(0);
+        let Some(text) = line.text.get(start..head.offset) else {
+            return;
+        };
+        if !["**", "~~", "]]", "]("].iter().any(|mark| text.contains(mark)) {
+            return;
+        }
+        let parsed = markdown::read_line(text);
+        if parsed.marks.is_empty() {
+            return;
+        }
+        let after = Pos::text(head.block, start + parsed.text.len());
+        self.edit_row(head.block, after.into(), false, |row| {
+            let mut result = row.line.slice(0..start);
+            result.append(&parsed);
+            result.append(&row.line.slice(head.offset..row.line.text.len()));
+            row.line = result;
+        });
+    }
+
+    /// Leave the caret inside a pair of Markdown delimiters until the writer steps out.
+    pub(super) fn start_style(&mut self, style: LineStyle) {
+        let mark = if style == LineStyle::Bold { "**" } else { "~~" };
+        let at = self.head();
+        self.insert(&Line::from(mark.repeat(2)), false);
+        self.select(Pos::text(at.block, at.offset + mark.len()), false);
+    }
+
+    pub(super) fn finish_style(&mut self) -> bool {
+        let head = self.head();
+        if !self.live || !self.selection.is_empty() || head.field != Field::Text || self.is_composing() {
+            return false;
+        }
+        let line = self.head_text();
+        for mark in ["**", "~~"] {
+            if line[head.offset..].starts_with(mark) && line[..head.offset].contains(mark) {
+                let revision = self.revision;
+                self.inline_marks(Pos::text(head.block, head.offset + mark.len()));
+                return self.revision != revision;
+            }
+        }
+        false
     }
 
     /// Enter: on in a new row, or out of an empty item of a list.
     pub fn enter(&mut self) {
+        self.finish_style();
         let joins = self.delete_selection();
         let head = self.head();
         let row = &self.blocks[head.block];

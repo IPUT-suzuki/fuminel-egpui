@@ -76,9 +76,10 @@ impl Command {
 }
 
 impl PageEditor {
-    /// Show Markdown marks in the margin of the active heading and offer grouped commands at a slash.
+    /// Edit Markdown marks inline in the active heading and offer grouped commands at a slash.
     pub fn live_markdown(mut self, labels: MarkdownLabels) -> Self {
         self.markdown = Some(labels);
+        self.live_blocks = self.page.blocks().to_vec();
         self.page.live = true;
         self
     }

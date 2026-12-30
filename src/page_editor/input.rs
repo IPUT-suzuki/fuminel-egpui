@@ -230,7 +230,7 @@ impl PageEditor {
             return;
         };
         let layout = &painted.layout;
-        let (at, row) = layout.position_with_row(head.offset, preferred);
+        let (at, row) = layout.position_with_row(head.offset.saturating_sub(painted.look.hidden), preferred);
         let x = goal.unwrap_or(layout.origin.x + at.x);
         let edge = if up {
             row == 0
@@ -240,7 +240,13 @@ impl PageEditor {
         let (pos, row) = if !edge {
             let row = if up { row - 1 } else { row + 1 };
             let (offset, row) = layout.offset_on_visual_row(x - layout.origin.x, row);
-            (Pos { offset, ..head }, Some(row))
+            (
+                Pos {
+                    offset: offset + painted.look.hidden,
+                    ..head
+                },
+                Some(row),
+            )
         } else if let Some((block, field)) = self.vertical_neighbour(head, up, extend, x) {
             let Some(painted) = self.painted(block, field, window, cx) else {
                 return;
@@ -248,7 +254,14 @@ impl PageEditor {
             let layout = &painted.layout;
             let row = if up { usize::MAX } else { 0 };
             let (offset, row) = layout.offset_on_visual_row(x - layout.origin.x, row);
-            (Pos { block, field, offset }, Some(row))
+            (
+                Pos {
+                    block,
+                    field,
+                    offset: offset + painted.look.hidden,
+                },
+                Some(row),
+            )
         } else {
             let end = self.page.text_of(head.block, head.field).len();
             let offset = if up { 0 } else { end };
@@ -476,6 +489,7 @@ impl PageEditor {
                     .unwrap_or(std::cmp::Ordering::Equal)
             })?;
         let (offset, row) = painted.layout.offset_and_row(at - painted.layout.origin);
+        let offset = offset + painted.look.hidden;
         Some((self.snapped(Pos { block, field, offset }), Some(row)))
     }
 
@@ -483,7 +497,9 @@ impl PageEditor {
     pub(super) fn below(&self, pos: Pos) -> Option<(Point<Pixels>, Pixels)> {
         let painted = self.painted.get(&(pos.block, pos.field))?;
         let layout = &painted.layout;
-        let at = layout.origin + layout.position(pos.offset) + point(px(0.), layout.line_height);
+        let at = layout.origin
+            + layout.position(pos.offset.saturating_sub(painted.look.hidden))
+            + point(px(0.), layout.line_height);
         painted.placed.then_some((at, layout.line_height))
     }
 
@@ -497,7 +513,7 @@ impl PageEditor {
             .ok()?;
         self.page.blocks()[pos.block]
             .line(pos.field)?
-            .link_at(index)
+            .link_at(index + painted.look.hidden)
             .map(str::to_owned)
     }
 

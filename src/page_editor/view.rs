@@ -313,7 +313,7 @@ impl PageEditor {
     }
 
     fn render_block(&self, block: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let (Some(frame), Some(row)) = (self.block_frame(block), self.page.blocks().get(block)) else {
+        let (Some(frame), Some(row)) = (self.block_frame(block), self.blocks().get(block)) else {
             return div().into_any_element();
         };
         let theme = cx.theme().clone();
@@ -511,24 +511,6 @@ impl PageEditor {
             )
         };
         let measure = cx.weak_entity();
-        let hashes = match row.kind {
-            BlockKind::Heading(level) if self.markdown.is_some() && active && self.shows_selection => Some(
-                div()
-                    .absolute()
-                    .top(above)
-                    .left_0()
-                    .w(left)
-                    .pr(px(8.))
-                    .h(first_line)
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .text_size(px(12.))
-                    .text_color(theme.text_muted)
-                    .child("#".repeat(level.clamp(1, 3) as usize)),
-            ),
-            _ => None,
-        };
         let tools = self.markdown.is_none() || matches!(row.kind, BlockKind::Table { .. });
         let show = active || self.grip.as_ref().is_some_and(|g| g.rows.contains(&block));
         div()
@@ -559,7 +541,6 @@ impl PageEditor {
                 let ground = div().absolute().top_0().bottom_0().left(left).right(right);
                 row.child(ground.rounded(px(4.)).bg(theme.accent.opacity(0.12)))
             })
-            .children(hashes)
             .when(!self.read_only && tools, |row| {
                 row.child(
                     div()
@@ -897,10 +878,10 @@ impl PageEditor {
         };
         let block = start.block;
         let style = (start.block == end.block
-            && matches!(self.page.blocks()[block].kind, BlockKind::Text | BlockKind::Heading(_)))
+            && matches!(self.blocks()[block].kind, BlockKind::Text | BlockKind::Heading(_)))
         .then(|| {
             let words = PageWords::get(cx);
-            let label = match self.page.blocks()[block].kind {
+            let label = match self.blocks()[block].kind {
                 BlockKind::Heading(1) => words.heading_1,
                 BlockKind::Heading(2) => words.heading_2,
                 BlockKind::Heading(_) => words.heading_3,
@@ -1194,7 +1175,7 @@ impl PageEditor {
         styles: impl IntoIterator<Item = Choice>,
         cx: &Context<Self>,
     ) -> Vec<PopupMenuItem> {
-        let blocks = &self.page.blocks()[rows.clone()];
+        let blocks = &self.blocks()[rows.clone()];
         styles
             .into_iter()
             .filter_map(|choice| {
@@ -1228,7 +1209,7 @@ impl PageEditor {
 
     fn render_rows_menu(&self, position: Point<Pixels>, rows: Range<usize>, cx: &mut Context<Self>) -> PopupMenu {
         let words = PageWords::get(cx);
-        let blocks = &self.page.blocks()[rows.clone()];
+        let blocks = &self.blocks()[rows.clone()];
         let editor = cx.weak_entity();
         type Act = Box<dyn Fn(&mut super::page::Page, Range<usize>)>;
         let item = |label: &gpui::SharedString, act: Act| {

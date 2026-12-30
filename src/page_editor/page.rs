@@ -82,6 +82,14 @@ impl Selection {
         !self.anchor.is_in(self.head.block, self.head.field)
     }
 
+    fn shift_prefix(&mut self, block: usize, removed: usize, added: usize) {
+        for pos in [&mut self.anchor, &mut self.head] {
+            if pos.is_in(block, Field::Text) {
+                pos.offset = pos.offset.saturating_sub(removed) + added;
+            }
+        }
+    }
+
     fn moved(self, by: impl Fn(usize) -> usize) -> Self {
         let moved = |pos: Pos| Pos {
             block: by(pos.block),
@@ -201,12 +209,17 @@ impl Page {
     }
 
     /// An edit of the user's: `new` in place of the rows of `range`, and what is selected after it.
-    fn edit(&mut self, range: Range<usize>, mut new: Vec<Block>, after: Selection, join: bool) {
+    fn edit(&mut self, range: Range<usize>, mut new: Vec<Block>, mut after: Selection, join: bool) {
         if new.is_empty() && range.len() == self.blocks.len() {
             new.push(Block::default());
         }
         let before = self.selection;
         let at = range.start;
+        if self.live {
+            for (i, row) in new.iter_mut().enumerate() {
+                after.shift_prefix(at + i, 0, markdown::expose_heading(row));
+            }
+        }
         let inserted = new.clone();
         let removed = self.splice(range, new);
         self.selection = after;
@@ -308,6 +321,11 @@ impl Page {
             new.push(Block::default());
         }
         new.iter_mut().for_each(Block::tidy);
+        if self.live {
+            for row in &mut new {
+                markdown::expose_heading(row);
+            }
+        }
         let hunks = diff::hunks(&self.blocks, &new);
         if hunks.is_empty() {
             return;
@@ -816,6 +834,10 @@ impl Page {
             }
             return;
         };
+        if self.live && matches!(kind, BlockKind::Heading(_)) {
+            self.inline_marks(head);
+            return;
+        }
         if kind == BlockKind::Divider {
             self.edit(
                 head.block..head.block + 1,
@@ -1108,7 +1130,14 @@ impl Page {
     /// Makes rows of another kind, those that keep their line in it.
     pub fn set_kind(&mut self, rows: Range<usize>, kind: &BlockKind) {
         let mut new = self.blocks[rows.clone()].to_vec();
-        for row in new.iter_mut().filter(|row| row.kind.flows()) {
+        let mut after = self.selection;
+        for (i, row) in new.iter_mut().enumerate() {
+            if !row.kind.flows() {
+                continue;
+            }
+            if self.live {
+                after.shift_prefix(rows.start + i, markdown::restore_heading(row), 0);
+            }
             if row.is_property() && !matches!(kind, BlockKind::Property { .. }) {
                 row.span = 0;
             }
@@ -1117,7 +1146,7 @@ impl Page {
                 row.depth = 0;
             }
         }
-        self.edit(rows, new, self.selection, false);
+        self.edit(rows, new, after, false);
         // The name of a property may be gone.
         self.clamp();
     }

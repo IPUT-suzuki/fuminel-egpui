@@ -438,7 +438,7 @@ fn live_marks_convert_only_complete_spans_and_keep_the_next_character_plain() {
     let mut p = page("", (0, 0));
     p.live = true;
     keys(&mut p, "## 海");
-    assert_eq!(p.blocks()[0].kind, BlockKind::Heading(2));
+    assert_eq!(p.blocks()[0], Block::text("## 海"));
     p.enter();
     keys(&mut p, "港**南**から~~北~~へ、[[港町]]。");
     let line = &p.blocks()[1].line;
@@ -475,4 +475,26 @@ fn live_marks_wait_for_ime_commit_and_can_be_undone() {
     keys(&mut p, "夜");
     p.enter();
     assert_eq!(text(&p), "**朝**~~夜~~\n");
+}
+
+#[test]
+fn live_heading_edits_keep_offsets_styles_and_undo_in_the_same_text() {
+    let mut p = Page::new();
+    p.live = true;
+    let original = markdown::read("## **海**の町\n港");
+    p.set_blocks(original.clone());
+    assert_eq!(p.blocks()[0].line.text, "## 海の町");
+    p.select(Pos::text(0, 3), false);
+    p.set_kind(0..1, &BlockKind::Heading(1));
+    assert_eq!(at(&p), (0, 2));
+    assert_eq!(text(&p), "# **海**の町\n港");
+    p.set_kind(0..1, &BlockKind::Text);
+    assert_eq!(at(&p), (0, 0));
+    assert_eq!(text(&p), "**海**の町\n港");
+    p.undo();
+    p.undo();
+    assert_eq!(at(&p), (0, 3));
+    let mut row = p.blocks()[0].clone();
+    assert_eq!(markdown::restore_heading(&mut row), 3);
+    assert_eq!(row, original[0]);
 }

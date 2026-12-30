@@ -256,6 +256,28 @@ fn mark(text: &str) -> Option<(BlockKind, usize)> {
     Some((kind, text.chars().take(length).map(char::len_utf8).sum()))
 }
 
+/// Live headings keep the prefix in the editable text, so it participates in selection, IME and undo.
+pub(super) fn expose_heading(row: &mut Block) -> usize {
+    let BlockKind::Heading(level) = row.kind else { return 0 };
+    let prefix = Line::from(format!("{} ", "#".repeat(level.clamp(1, 3).into())));
+    row.line.replace(0..0, &prefix);
+    row.kind = BlockKind::Text;
+    prefix.text.len()
+}
+
+/// Restore the public representation, with any inline styles relative to the title again.
+pub(super) fn restore_heading(row: &mut Block) -> usize {
+    if row.kind != BlockKind::Text || !row.line.text.starts_with(['#', '＃']) {
+        return 0;
+    }
+    let Some((kind @ BlockKind::Heading(_), len)) = mark(&row.line.text) else {
+        return 0;
+    };
+    row.line.replace(0..len, &Line::default());
+    row.kind = kind;
+    len
+}
+
 /// The kind a row becomes by the mark whose end was just `written`, and the length of the mark.
 pub(super) fn typed_mark(row: &Block, written: &Range<usize>) -> Option<(BlockKind, usize)> {
     let text = &row.line.text;

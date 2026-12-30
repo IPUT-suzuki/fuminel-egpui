@@ -64,7 +64,7 @@
 //!   and it is one of them, it is of them all.
 //! - Over what is selected is a band with its looks. ⌘B (Ctrl+B elsewhere) is bold: an app that has
 //!   another use for it leaves it to the editor while [`PageEditor::has_selection`].
-//! - [`PageEditor::live_markdown`] groups slash commands, shows the current heading level in the margin, and turns
+//! - [`PageEditor::live_markdown`] groups slash commands, lets the active heading prefix be edited inline, and turns
 //!   completed bold, strikethrough and link syntax into marks as you type. A `[[name]]` link opens `wiki:name`.
 //! - Bold text and the headings are the same font painted twice, a little apart: they look alike in every script, and
 //!   need no bold font.
@@ -159,6 +159,8 @@ pub struct PageEditor {
     page: Page,
     read_only: bool,
     markdown: Option<MarkdownLabels>,
+    /// Parsed rows for clients of the live editor. Only changed rows need parsing.
+    live_blocks: Vec<Block>,
     hint_editing: bool,
     placeholder: SharedString,
     font_family: Option<SharedString>,
@@ -255,6 +257,7 @@ impl PageEditor {
             page: Page::new(),
             read_only: false,
             markdown: None,
+            live_blocks: Vec::new(),
             hint_editing: false,
             placeholder: SharedString::default(),
             font_family: None,
@@ -349,7 +352,11 @@ impl PageEditor {
 
     /// The rows. There is always one, and what the IME composes is in them.
     pub fn blocks(&self) -> &[Block] {
-        self.page.blocks()
+        if self.page.live {
+            &self.live_blocks
+        } else {
+            self.page.blocks()
+        }
     }
 
     /// Makes the page these rows, with a change that is not the user's own (see the [module](self)). Sends no
@@ -626,6 +633,28 @@ impl PageEditor {
     /// Tells the list which rows changed.
     fn take_changes(&mut self) {
         let changes = self.page.take_changes();
+        if self.page.live && !changes.is_empty() {
+            // Changes are sequential, so only the final ranges are safe to read after several splices.
+            let parsed = |mut row: Block| {
+                markdown::restore_heading(&mut row);
+                row
+            };
+            let rows = self.page.blocks();
+            if let [(old, count)] = changes.as_slice() {
+                self.live_blocks.splice(
+                    old.clone(),
+                    rows[old.start..old.start + count].iter().cloned().map(parsed),
+                );
+            } else if changes.iter().all(|(range, count)| range.len() == *count) {
+                for (range, _) in &changes {
+                    for i in range.clone() {
+                        self.live_blocks[i] = parsed(rows[i].clone());
+                    }
+                }
+            } else {
+                self.live_blocks = rows.iter().cloned().map(parsed).collect();
+            }
+        }
         // Follow edits before the slot, but do not guess which image to fill if the slot itself was replaced.
         for (old, count) in &changes {
             let Some(block) = self.image_slot else { break };

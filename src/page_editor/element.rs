@@ -50,6 +50,9 @@ pub(super) struct Look {
     pub line_height: Pixels,
     color: Hsla,
     bold: bool,
+    /// Bytes of editable heading syntax before the title, shown only while editing this row.
+    prefix: usize,
+    pub hidden: usize,
     pub left: Pixels,
     pub width: Pixels,
 }
@@ -94,18 +97,24 @@ impl PageEditor {
     pub(super) fn look(&self, block: usize, field: Field, cx: &App) -> Option<Look> {
         let frame = &self.block_frame(block)?;
         let theme = cx.theme();
-        let row = &self.page.blocks()[block];
+        let row = &self.blocks()[block];
         let mut look = Look {
             font: frame.font.clone(),
             size: frame.size,
             line_height: frame.line_height,
             color: frame.color,
             bold: false,
+            prefix: 0,
+            hidden: 0,
             left: px(0.),
             width: frame.width,
         };
         match (&row.kind, field) {
             (BlockKind::Heading(level), _) => {
+                look.prefix = self.page.blocks()[block].line.text.len() - row.line.text.len();
+                if self.read_only || !self.shows_selection || self.page.head().block != block {
+                    look.hidden = look.prefix;
+                }
                 look.size = frame.size
                     * match level {
                         0 | 1 => 1.75,
@@ -175,7 +184,11 @@ impl PageEditor {
             underline: None,
             strikethrough: None,
         };
-        let row = &self.page.blocks()[block];
+        let row = if look.hidden > 0 {
+            &self.blocks()[block]
+        } else {
+            &self.page.blocks()[block]
+        };
         let text = row.text_of(field);
         if text.is_empty() {
             // One without a line break: it would be several lines.
@@ -208,9 +221,18 @@ impl PageEditor {
             return (hint.into(), runs, true);
         }
         let marks = row.line(field).map_or(&[][..], |line| &line.marks);
-        let selected = self.shown_selection(block, field);
-        let marked = self.page.marked().filter(|_| self.page.ime_field() == (block, field));
+        let visible =
+            |range: Range<usize>| range.start.saturating_sub(look.hidden)..range.end.saturating_sub(look.hidden);
+        let selected = self.shown_selection(block, field).map(visible);
+        let marked = self
+            .page
+            .marked()
+            .filter(|_| self.page.ime_field() == (block, field))
+            .map(visible);
         let mut cuts = vec![0, text.len()];
+        if look.hidden == 0 && look.prefix > 0 {
+            cuts.push(look.prefix);
+        }
         let ranges = marks.iter().map(|(range, _)| range);
         for range in ranges.chain(&selected).chain(&marked) {
             cuts.extend([range.start, range.end]);
@@ -248,6 +270,10 @@ impl PageEditor {
                         });
                     }
                 }
+            }
+            if look.hidden == 0 && cut[1] <= look.prefix {
+                run.color = theme.text_muted;
+                bold = false;
             }
             if selected.as_ref().is_some_and(within) {
                 run.background_color = Some(theme.accent.opacity(0.25));
@@ -421,7 +447,10 @@ impl Element for FieldElement {
         }
         let head = editor.page.head();
         if head.is_in(self.block, self.field) {
-            let at = layout.position_with_row(head.offset, editor.visual_row).0 + layout.origin;
+            let at = layout
+                .position_with_row(head.offset.saturating_sub(shaped.look.hidden), editor.visual_row)
+                .0
+                + layout.origin;
             if editor.follow {
                 window.request_autoscroll(Bounds::new(at, size(px(1.), layout.line_height)));
             }

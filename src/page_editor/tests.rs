@@ -820,7 +820,14 @@ fn grouped_slash_uses_the_keyboard_without_stealing_normal_text(cx: &mut TestApp
     cx.simulate_input("/");
     cx.simulate_keystrokes("right down enter");
     cx.simulate_input("海");
-    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("home delete");
+    assert_eq!(text(&editor, &cx), "# 海");
+    assert_eq!(
+        editor.read_with(&cx, |editor, _| editor.blocks()[0].clone()),
+        Block::new(BlockKind::Heading(1), "海")
+    );
+    cx.simulate_input("#");
+    cx.simulate_keystrokes("end enter");
     cx.simulate_input("／");
     cx.simulate_keystrokes("enter left down enter down down enter");
     cx.simulate_input("港");

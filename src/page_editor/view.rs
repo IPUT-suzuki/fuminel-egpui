@@ -570,20 +570,26 @@ impl PageEditor {
                     this.act(cx, |page| {
                         page.select(super::page::Pos::start_of(page.blocks(), block), false)
                     });
-                    this.menu = Some((event.position, Menu::Add(block)));
+                    this.menu = Some((event.position, Menu::Add { block, expanded: false }));
                     cx.notify();
                 }),
             )
     }
 
-    fn insertions(&self, block: usize, cx: &Context<Self>) -> Vec<Choice> {
-        choices(&PageWords::get(cx), self.page.blocks()[block].column.is_some())
+    fn insertions(&self, block: usize, expanded: bool, cx: &Context<Self>) -> Vec<Choice> {
+        choices(
+            &PageWords::get(cx),
+            self.page.blocks()[block].column.is_some(),
+            expanded,
+        )
     }
 
-    fn add_menu(&self, position: Point<Pixels>, block: usize, cx: &mut Context<Self>) -> PopupMenu {
-        let choices = self.insertions(block, cx);
+    fn add_menu(&self, position: Point<Pixels>, block: usize, expanded: bool, cx: &mut Context<Self>) -> PopupMenu {
+        let choices = self.insertions(block, expanded, cx);
         let editor = cx.weak_entity();
-        PopupMenu::new("add-block", position + point(-px(8.), px(15.)))
+        // A new popup takes keyboard focus again after the short menu closes.
+        let id = if expanded { "add-all-blocks" } else { "add-block" };
+        PopupMenu::new(id, position + point(-px(8.), px(15.)))
             .max_height(menu_height(choices.len()))
             .items(choices.into_iter().map(|choice| {
                 let editor = editor.clone();
@@ -592,7 +598,12 @@ impl PageEditor {
                     .on_select(move |_, cx| {
                         editor
                             .update(cx, |this, cx| {
-                                this.change(cx, |page| page.insert_choice(block, choice.action.clone()))
+                                if let Some(action) = &choice.action {
+                                    this.change(cx, |page| page.insert_choice(block, action.clone()));
+                                } else {
+                                    this.menu = Some((position, Menu::Add { block, expanded: true }));
+                                    cx.notify();
+                                }
                             })
                             .ok();
                     })
@@ -777,8 +788,11 @@ impl PageEditor {
         let query = &text[slash.start..self.page.head().offset];
         let mut query = query.chars();
         query.next();
-        let mut choices = self.insertions(slash.block, cx);
-        choices.retain(|choice| choice.is_found_by(query.as_str()));
+        let query = query.as_str();
+        let mut choices = self.insertions(slash.block, slash.expanded || !query.is_empty(), cx);
+        if !query.is_empty() {
+            choices.retain(|choice| choice.is_found_by(query));
+        }
         choices
     }
 
@@ -808,7 +822,15 @@ impl PageEditor {
         if index >= choices.len() || self.page.is_composing() {
             return;
         }
-        let action = choices.swap_remove(index).action;
+        let Some(action) = choices.swap_remove(index).action else {
+            if let Some(slash) = &mut self.slash {
+                slash.expanded = true;
+                slash.current = index;
+                slash.scroll.scroll_to_item(index);
+                cx.notify();
+            }
+            return;
+        };
         let Some(Slash { block, start, .. }) = self.slash.take() else {
             return;
         };
@@ -896,8 +918,8 @@ impl PageEditor {
                 .ok();
         };
         match menu {
-            Menu::Add(block) => Some(
-                self.add_menu(*position, *block, cx)
+            Menu::Add { block, expanded } => Some(
+                self.add_menu(*position, *block, *expanded, cx)
                     .on_close(on_close)
                     .into_any_element(),
             ),
@@ -957,8 +979,8 @@ impl PageEditor {
             None
         };
         if blocks.iter().any(|block| block.kind.flows()) {
-            let kinds = choices(&words, false).into_iter().filter_map(|choice| {
-                let Insert::Block(kind) = choice.action else {
+            let kinds = choices(&words, false, true).into_iter().filter_map(|choice| {
+                let Some(Insert::Block(kind)) = choice.action else {
                     return None;
                 };
                 if !kind.is_plain() {

@@ -119,7 +119,7 @@ fn the_slash_lists_what_can_be_put_in(cx: &mut TestAppContext) {
     // Moved along, and closed: then Enter is only Enter.
     cx.simulate_keystrokes("enter");
     cx.simulate_input("／");
-    cx.simulate_keystrokes("down down down down down down down enter");
+    cx.simulate_keystrokes("down down down down enter");
     cx.simulate_input("b /");
     cx.simulate_keystrokes("escape enter");
     assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- ");
@@ -158,14 +158,34 @@ fn plus_and_slash_offer_the_same_blocks_in_the_same_order(cx: &mut TestAppContex
         cx.simulate_click(plus, Modifiers::default());
         draw(cx);
         // The popup starts with no highlighted item.
+        if index >= 5 {
+            pick(6, cx);
+            assert!(editor.read_with(cx, |e, _| matches!(e.menu, Some((_, Menu::Add { expanded: true, .. })))));
+        }
         pick(index + 1, cx);
         let expected = editor.read_with(cx, |e, _| e.blocks().to_vec());
         editor.update(cx, |e, cx| e.set_blocks(vec![Block::default()], cx));
         put(&editor, Pos::text(0, 0), cx);
         cx.simulate_input("／");
-        pick(index, cx);
+        if index >= 5 {
+            pick(5, cx);
+            assert_eq!(text(&editor, cx), "／");
+            pick(index - 5, cx);
+        } else {
+            pick(index, cx);
+        }
         editor.read_with(cx, |e, _| assert_eq!(e.blocks(), &expected, "item {index}"));
     }
+}
+
+#[gpui::test]
+fn slash_followed_by_an_unrelated_word_stays_as_text(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("", cx);
+    for line in ["/メモ", "／立ち絵", "/セリフ", "／年表"] {
+        cx.simulate_input(line);
+        cx.simulate_keystrokes("enter");
+    }
+    assert_eq!(text(&editor, &cx), "/メモ\n／立ち絵\n/セリフ\n／年表\n");
 }
 
 #[gpui::test]
@@ -173,13 +193,13 @@ fn slash_keeps_free_text_and_can_continue_below_columns(cx: &mut TestAppContext)
     let (editor, _, mut cx) = open("メモ", cx);
     let cx = &mut cx;
     cx.simulate_keystrokes("end");
-    cx.simulate_input("/にれつ");
+    cx.simulate_input("/右");
     cx.simulate_keystrokes("enter");
     editor.read_with(cx, |e, _| {
         assert_eq!(e.blocks()[0].line.text, "メモ");
         assert!(e.blocks()[1].column.unwrap().right);
     });
-    cx.simulate_input("/たちえ");
+    cx.simulate_input("/画像");
     cx.simulate_keystrokes("enter");
     cx.simulate_input("横顔");
     cx.simulate_input("／した");

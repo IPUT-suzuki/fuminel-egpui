@@ -131,7 +131,10 @@ enum Menu {
     Text,
     /// What can be done with these rows.
     Rows(Range<usize>),
-    Add(usize),
+    Add {
+        block: usize,
+        expanded: bool,
+    },
 }
 
 /// The list of what can be put in, opened by the slash at `start` of the row `block`.
@@ -139,6 +142,7 @@ struct Slash {
     block: usize,
     start: usize,
     current: usize,
+    expanded: bool,
     scroll: ScrollHandle,
 }
 
@@ -342,7 +346,7 @@ impl PageEditor {
         if self.page.blocks().len() != count {
             // They were of rows that may be elsewhere now.
             self.grip = None;
-            if matches!(self.menu, Some((_, Menu::Rows(_) | Menu::Add(_)))) {
+            if matches!(self.menu, Some((_, Menu::Rows(_) | Menu::Add { .. }))) {
                 self.menu = None;
             }
             self.slash = None;
@@ -555,6 +559,7 @@ impl PageEditor {
                 block: head.block,
                 start,
                 current: 0,
+                expanded: false,
                 scroll: ScrollHandle::new(),
             });
         }

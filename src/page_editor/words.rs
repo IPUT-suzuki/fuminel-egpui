@@ -12,6 +12,7 @@ use super::content::BlockKind;
 #[allow(missing_docs, reason = "each is what the menus call the thing it is named after")]
 pub struct PageWords {
     pub text: SharedString,
+    pub show_more: SharedString,
     pub heading_1: SharedString,
     pub heading_2: SharedString,
     pub heading_3: SharedString,
@@ -49,6 +50,7 @@ impl Default for PageWords {
     fn default() -> Self {
         Self {
             text: "Text".into(),
+            show_more: "Show more".into(),
             heading_1: "Heading 1".into(),
             heading_2: "Heading 2".into(),
             heading_3: "Heading 3".into(),
@@ -104,59 +106,72 @@ pub(super) enum Insert {
 pub(super) struct Choice {
     pub label: SharedString,
     pub icon: IconName,
-    pub action: Insert,
+    /// The last entry of the short menu expands it instead of inserting a row.
+    pub action: Option<Insert>,
     /// What finds it besides its label.
     aliases: &'static str,
 }
 
 /// The kinds of rows, in the order they are offered in.
-pub(super) fn choices(words: &PageWords, in_column: bool) -> Vec<Choice> {
+pub(super) fn choices(words: &PageWords, in_column: bool, expanded: bool) -> Vec<Choice> {
     let choice = |label: &SharedString, icon, kind, aliases| Choice {
         label: label.clone(),
         icon,
-        action: Insert::Block(kind),
+        action: Some(Insert::Block(kind)),
         aliases,
     };
-    vec![
-        choice(
-            &words.text,
-            IconName::Type,
-            BlockKind::Text,
-            "text note 文 ぶん テキスト メモ めも",
-        ),
+    let mut items = vec![
+        choice(&words.text, IconName::Type, BlockKind::Text, "text 文章 ぶんしょう"),
         choice(
             &words.property,
             IconName::Tag,
             BlockKind::Property { name: String::new() },
-            "property 項目 こうもく 設定 せってい",
+            "property 項目 こうもく",
         ),
         choice(
             &words.image,
             IconName::Image,
             BlockKind::Image { key: String::new() },
-            "image picture 画像 がぞう 絵 え 写真 しゃしん 立ち絵 たちえ",
+            "image 画像 がぞう",
         ),
-        if in_column {
-            Choice {
-                label: words.below_columns.clone(),
-                icon: IconName::ArrowDown,
-                action: Insert::BelowColumns,
-                aliases: "below columns 段組みの下 だんぐみのした した 1列 １列",
-            }
-        } else {
-            Choice {
-                label: words.add_column.clone(),
-                icon: IconName::Columns2,
-                action: Insert::Column,
-                aliases: "column columns 列 れつ 右 みぎ 段組み だんぐみ 2列 ２列 にれつ",
-            }
-        },
         choice(
             &words.heading_1,
             IconName::Heading1,
             BlockKind::Heading(1),
             "heading1 h1 見出し1 みだし1",
         ),
+        choice(
+            &words.bullet,
+            IconName::List,
+            BlockKind::Bullet,
+            "list bullet 箇条書き かじょうがき リスト",
+        ),
+    ];
+    if !expanded {
+        items.push(Choice {
+            label: words.show_more.clone(),
+            icon: IconName::ChevronDown,
+            action: None,
+            aliases: "",
+        });
+        return items;
+    }
+    items.extend([
+        if in_column {
+            Choice {
+                label: words.below_columns.clone(),
+                icon: IconName::ArrowDown,
+                action: Some(Insert::BelowColumns),
+                aliases: "below 段組みの下 だんぐみのした した",
+            }
+        } else {
+            Choice {
+                label: words.add_column.clone(),
+                icon: IconName::Columns2,
+                action: Some(Insert::Column),
+                aliases: "column 列 れつ 右 みぎ",
+            }
+        },
         choice(
             &words.heading_2,
             IconName::Heading2,
@@ -168,12 +183,6 @@ pub(super) fn choices(words: &PageWords, in_column: bool) -> Vec<Choice> {
             IconName::Heading3,
             BlockKind::Heading(3),
             "heading3 h3 見出し3 みだし3",
-        ),
-        choice(
-            &words.bullet,
-            IconName::List,
-            BlockKind::Bullet,
-            "list bullet 箇条書き かじょうがき リスト",
         ),
         choice(
             &words.numbered,
@@ -191,7 +200,7 @@ pub(super) fn choices(words: &PageWords, in_column: bool) -> Vec<Choice> {
             &words.quote,
             IconName::TextQuote,
             BlockKind::Quote,
-            "quote 引用 いんよう 台詞 セリフ せりふ",
+            "quote 引用 いんよう",
         ),
         choice(
             &words.divider,
@@ -199,13 +208,9 @@ pub(super) fn choices(words: &PageWords, in_column: bool) -> Vec<Choice> {
             BlockKind::Divider,
             "divider hr line 区切り線 くぎりせん",
         ),
-        choice(
-            &words.table,
-            IconName::Table,
-            BlockKind::table(3, 3),
-            "table 表 ひょう テーブル 年表 ねんぴょう",
-        ),
-    ]
+        choice(&words.table, IconName::Table, BlockKind::table(3, 3), "table 表 ひょう"),
+    ]);
+    items
 }
 
 impl Choice {

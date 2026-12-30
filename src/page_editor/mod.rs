@@ -154,7 +154,6 @@ pub struct PageEditor {
     page: Page,
     read_only: bool,
     hint_editing: bool,
-    sheet: bool,
     placeholder: SharedString,
     font_family: Option<SharedString>,
     text_size: Option<Pixels>,
@@ -245,7 +244,6 @@ impl PageEditor {
             page: Page::new(),
             read_only: false,
             hint_editing: false,
-            sheet: false,
             placeholder: SharedString::default(),
             font_family: None,
             text_size: None,
@@ -465,32 +463,6 @@ impl PageEditor {
     /// Whether the editor, or a menu of its own, has the focus.
     pub fn is_focused(&self, window: &Window) -> bool {
         self.menu.is_some() || self.focus.is_focused(window)
-    }
-
-    /// For a page with its own toolbar: hide duplicate add buttons and separate the fields from the body.
-    pub fn sheet(mut self) -> Self {
-        self.sheet = true;
-        self
-    }
-
-    /// Add a property or portrait to the leading grid, or a row in the body, as one undoable edit.
-    pub fn add_to_sheet(&mut self, kind: BlockKind, cx: &mut Context<Self>) {
-        self.change(cx, |page| page.add_to_sheet(kind));
-    }
-
-    /// Open the insertion menu at a toolbar button, keeping the current line as the target.
-    pub fn open_insert_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        if !self.read_only && !self.is_composing() {
-            self.slash = None;
-            self.menu = Some((
-                position,
-                Menu::Add {
-                    block: self.page.head().block,
-                    expanded: true,
-                },
-            ));
-            cx.notify();
-        }
     }
 
     /// Adds a part at an empty line or immediately after the current block, as a single undoable edit.

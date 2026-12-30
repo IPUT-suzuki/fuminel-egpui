@@ -125,10 +125,6 @@ impl PageEditor {
             (BlockKind::Property { .. }, Field::Name) if row.grid_span() > 0 => {
                 look.color = theme.text_muted;
                 look.width = frame.width - px(24.);
-                if self.sheet {
-                    look.color = theme.text_secondary;
-                    look.bold = true;
-                }
                 look.size = (frame.size * 0.85).round();
                 look.line_height = (frame.line_height * 0.8).round();
             }

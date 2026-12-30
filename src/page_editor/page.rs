@@ -1184,45 +1184,6 @@ impl Page {
         }
     }
 
-    /// Fields are independent of the caret in the body. The first image leads the grid.
-    pub fn add_to_sheet(&mut self, kind: BlockKind) {
-        let fields = self.blocks.iter().take_while(|b| b.is_tile()).count();
-        let image = matches!(kind, BlockKind::Image { .. });
-        if image || matches!(kind, BlockKind::Property { .. }) {
-            let at = if image
-                && !self.blocks[..fields]
-                    .iter()
-                    .any(|b| matches!(b.kind, BlockKind::Image { .. }))
-            {
-                0
-            } else {
-                fields
-            };
-            let mut row = Block::new(kind, "");
-            row.span = 1;
-            let after = Pos {
-                block: at,
-                field: row.first_field(),
-                offset: 0,
-            };
-            self.edit(at..at, vec![row], after.into(), false);
-            return;
-        }
-        let at = self.head().block;
-        if at < fields {
-            // Start the body without splitting a row of fields or overwriting an existing heading.
-            let replace = self.blocks.get(fields).is_some_and(|b| b == &Block::default());
-            self.edit(
-                fields..fields + usize::from(replace),
-                vec![Block::new(kind, "")],
-                Pos::text(fields, 0).into(),
-                false,
-            );
-        } else {
-            self.insert_choice(at, Insert::Block(kind));
-        }
-    }
-
     /// Use the current blank line or preserve what was already written and add below it.
     pub fn insert_choice(&mut self, block: usize, action: Insert) {
         let kind = match action {

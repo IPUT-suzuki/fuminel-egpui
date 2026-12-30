@@ -293,6 +293,11 @@ impl Block {
         self.has_line() && !self.line.text.is_empty()
     }
 
+    /// A template's prompt stays on the row after a value has been written.
+    pub(super) fn is_input(&self) -> bool {
+        !self.hint.is_empty() && matches!(self.kind, BlockKind::Property { .. } | BlockKind::Text)
+    }
+
     pub(super) fn shows_hint(&self) -> bool {
         self.has_line() && self.line.text.is_empty() && !self.hint.is_empty()
     }

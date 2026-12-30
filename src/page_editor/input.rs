@@ -178,7 +178,8 @@ impl PageEditor {
                 let mut moved = false;
                 // A row that can only be read is not indented, but the cells can be gone through.
                 if !self.read_only || self.page.head().field != Field::Text {
-                    self.act(cx, |page| moved = page.tab(shift));
+                    let filling = !self.hint_editing && !self.read_only;
+                    self.act(cx, |page| moved = (filling && page.tab_input(shift)) || page.tab(shift));
                 }
                 if !moved {
                     crate::focus::tab(event, window, cx);

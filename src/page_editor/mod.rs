@@ -56,7 +56,8 @@
 //!   either width.
 //! - Enter goes on in a new row, of the same kind in a list and a quotation, and out of them on an empty row. Backspace
 //!   at the start of a row first makes it a text, then joins it to the row before.
-//! - Tab and Shift+Tab indent a list and go through the cells of a table and the texts of a property. Elsewhere they move
+//! - In a form, Tab and Shift+Tab move between values with hints, skipping labels and headings.
+//!   Elsewhere they indent a list, go through table cells and properties, or move
 //!   the focus ([`focus::tab`](crate::focus::tab)).
 //! - What is selected can go over several rows. It is copied as Markdown, and what is pasted is read as such.
 //! - The handle at the left of a row moves it, or opens its menu when it is only pressed. When several rows are selected
@@ -360,6 +361,18 @@ impl PageEditor {
         self.take_changes();
         self.check_slash();
         cx.notify();
+    }
+
+    /// Start a fresh form at the first value to fill in, even if an image or a title comes first.
+    pub fn start_at_first_hint(&mut self, cx: &mut Context<Self>) {
+        if !self.hint_editing && !self.read_only && !self.page.is_composing() {
+            let first = self.page.blocks().iter().position(Block::is_input);
+            if let Some(block) = first
+                && self.page.blocks()[block].shows_hint()
+            {
+                self.act(cx, |page| page.select(page::Pos::text(block, 0), false));
+            }
+        }
     }
 
     /// Changes the size of the text, the height of a line and the font (`None` is the parent's).

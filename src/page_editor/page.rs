@@ -923,6 +923,27 @@ impl Page {
         }
     }
 
+    /// Move directly between prompted fields when filling in a template.
+    pub fn tab_input(&mut self, back: bool) -> bool {
+        let head = self.head();
+        if head.field != Field::Text || !self.blocks[head.block].is_input() {
+            return false;
+        }
+        let next = if back {
+            self.blocks[..head.block].iter().rposition(Block::is_input)
+        } else {
+            self.blocks
+                .iter()
+                .enumerate()
+                .skip(head.block + 1)
+                .find(|(_, block)| block.is_input())
+                .map(|(i, _)| i)
+        };
+        let Some(block) = next else { return false };
+        self.select(Pos::text(block, self.blocks[block].line.text.len()), false);
+        true
+    }
+
     /// Tab, or Shift+Tab with `back`: in a table and in a property on to the next text, and in a list it indents. Gives
     /// whether it did any of these.
     pub fn tab(&mut self, back: bool) -> bool {

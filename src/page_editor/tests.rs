@@ -140,6 +140,41 @@ fn the_slash_lists_what_can_be_put_in(cx: &mut TestAppContext) {
     assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- 1/\n![]()");
 }
 
+#[gpui::test]
+fn filling_a_template_skips_the_caption_and_keeps_the_labels(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open_with("", |e| e.hint_editing(false), cx);
+    let field = |kind| Block {
+        hint: "Write here".into(),
+        ..Block::new(kind, "")
+    };
+    editor.update(&mut cx, |e, cx| {
+        e.set_blocks(
+            vec![
+                Block::new(BlockKind::Image { key: String::new() }, ""),
+                field(BlockKind::Property { name: "Name".into() }),
+                field(BlockKind::Property { name: "Age".into() }),
+                Block::new(BlockKind::Heading(2), "History"),
+                field(BlockKind::Text),
+            ],
+            cx,
+        );
+        e.start_at_first_hint(cx);
+    });
+    cx.simulate_input("花");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input("17");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input("港町");
+    cx.simulate_keystrokes("shift-tab");
+    editor.read_with(&cx, |e, _| {
+        assert_eq!(e.page.head(), Pos::text(2, 2));
+        assert_eq!(e.blocks()[1].line.text, "花");
+        assert_eq!(e.blocks()[2].line.text, "17");
+        assert_eq!(e.blocks()[3].line.text, "History");
+        assert_eq!(e.blocks()[4].line.text, "港町");
+    });
+}
+
 #[test]
 fn only_one_heading_is_offered_before_choosing_a_size() {
     let words = PageWords::default();

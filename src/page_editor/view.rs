@@ -222,14 +222,89 @@ impl PageEditor {
                 );
             }
             row = row.child(section);
-        } else if self.page.blocks().get(blocks.start).is_some_and(|b| b.span > 0) {
+        } else if self.page.blocks().get(blocks.start).is_some_and(|b| b.grid_span() > 0) {
             let width = self.frame.as_ref().map_or(px(0.), |frame| frame.width);
-            let parts = blocks.map(|block| self.render_block(block, window, cx));
-            row = row.child(div().w(width).flex().gap(super::grid::GAP).py(px(5.)).children(parts));
+            let line = |range: Range<usize>, window: &mut Window, cx: &mut Context<Self>| {
+                div()
+                    .flex()
+                    .gap(super::grid::GAP)
+                    .children(range.map(|i| self.render_block(i, window, cx)))
+            };
+            let parts = if let Some(&mid) = self.grid.wraps.get(&index) {
+                div()
+                    .flex()
+                    .gap(super::grid::GAP)
+                    .child(self.render_block(blocks.start, window, cx))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(10.))
+                            .child(line(blocks.start + 1..mid, window, cx))
+                            .child(line(mid..blocks.end, window, cx)),
+                    )
+            } else {
+                line(blocks.clone(), window, cx)
+            };
+            let last = blocks.end - 1;
+            let add = !self.read_only
+                && self.page.blocks()[last].is_tile()
+                && !self.page.blocks().get(blocks.end).is_some_and(|b| b.is_tile());
+            row = row.child(
+                div()
+                    .w(width)
+                    .flex()
+                    .flex_col()
+                    .py(px(5.))
+                    .child(parts)
+                    .when(add, |section| section.child(self.add_property(last, cx))),
+            );
         } else {
             row = row.child(self.render_block(blocks.start, window, cx));
+            if !self.read_only
+                && index == 0
+                && self.page.blocks().len() == 1
+                && self.page.blocks()[0] == super::Block::default()
+            {
+                row = row
+                    .relative()
+                    .child(div().absolute().top(top).right(GUTTER).child(self.add_property(0, cx)));
+            }
         }
         row.into_any_element()
+    }
+
+    fn add_property(&self, block: usize, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        div()
+            .id(("add-property", block))
+            .self_start()
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .px(px(7.))
+            .h(px(30.))
+            .mt(px(4.))
+            .rounded(theme.rounded_sm())
+            .cursor_pointer()
+            .text_color(theme.text_secondary)
+            .text_size(px(13.))
+            .hover(|button| button.bg(theme.surface_hover))
+            .child(Icon::new(IconName::Plus).size(px(15.)).color(theme.text_secondary))
+            .child(PageWords::get(cx).add_property)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, window, cx| {
+                    keep_press(window, cx);
+                    if this.page.is_composing() {
+                        return;
+                    }
+                    this.focus(window, cx);
+                    this.change(cx, |page| {
+                        page.insert_choice(block, Insert::Block(BlockKind::Property { name: String::new() }))
+                    });
+                }),
+            )
     }
 
     fn render_block(&self, block: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -243,7 +318,9 @@ impl PageEditor {
             block,
             field,
         };
-        let part = row.span > 0;
+        let part = row.grid_span() > 0;
+        let tile = row.is_tile();
+        let active = self.page.head().block == block;
         let marker = || {
             div()
                 .flex_none()
@@ -307,9 +384,29 @@ impl PageEditor {
             BlockKind::Property { .. } if part => div()
                 .flex()
                 .flex_col()
-                .gap(px(3.))
+                .gap(px(4.))
                 .child(field(Field::Name))
-                .child(field(Field::Text))
+                .child(
+                    div()
+                        .w_full()
+                        .rounded(theme.rounded_sm())
+                        .bg(theme.surface_raised)
+                        .border_1()
+                        .border_color(
+                            if active
+                                && self.shows_selection
+                                && !self.read_only
+                                && self.page.head().field == Field::Text
+                            {
+                                theme.indicator_active
+                            } else {
+                                theme.border
+                            },
+                        )
+                        .px(super::element::VALUE_PAD - px(1.))
+                        .py(super::element::VALUE_TOP - px(1.))
+                        .child(field(Field::Text)),
+                )
                 .into_any_element(),
             BlockKind::Property { .. } => div()
                 .flex()
@@ -377,19 +474,27 @@ impl PageEditor {
             px(0.)
         };
         let whole = self.shows_selection && self.page.is_whole(block);
-        let line = |line: gpui::Div| {
-            line.absolute()
-                .left(if part { super::grid::LEFT } else { GUTTER })
-                .right_0()
-                .h(px(2.))
-                .bg(theme.indicator_active)
+        let line = |after: bool| {
+            let line = div().absolute().bg(theme.indicator_active);
+            if part {
+                let edge = -super::grid::GAP / 2.;
+                line.top_0()
+                    .bottom_0()
+                    .w(px(2.))
+                    .map(|line| if after { line.right(edge) } else { line.left(edge) })
+            } else {
+                line.left(GUTTER)
+                    .right_0()
+                    .h(px(2.))
+                    .map(|line| if after { line.bottom_0() } else { line.top_0() })
+            }
         };
         let to = self.grip.as_ref().and_then(|grip| grip.to);
         let first_line = self
             .look(block, row.first_field(), cx)
             .map_or(frame.line_height, |look| look.line_height);
         let (left, right) = if part {
-            (super::grid::LEFT, super::grid::RIGHT)
+            super::grid::margins(row)
         } else {
             (
                 GUTTER,
@@ -401,7 +506,6 @@ impl PageEditor {
             )
         };
         let measure = cx.weak_entity();
-        let active = self.page.head().block == block;
         let show = active || self.grip.as_ref().is_some_and(|g| g.rows.contains(&block));
         div()
             .group("page-row")
@@ -435,7 +539,7 @@ impl PageEditor {
                 row.child(
                     div()
                         .absolute()
-                        .left_0()
+                        .map(|tools| if tile { tools.right_0() } else { tools.left_0() })
                         .top(above)
                         .h(first_line)
                         .flex()
@@ -443,21 +547,61 @@ impl PageEditor {
                         .when(!show, |box_| {
                             box_.opacity(0.).group_hover("page-row", |box_| box_.opacity(1.))
                         })
-                        .child(self.render_add(block, cx))
+                        .when(!tile, |tools| tools.child(self.render_add(block, cx)))
                         .child(self.render_grip(block, cx)),
+                )
+            })
+            .when(tile && !self.read_only && self.grid.can_resize(), |card| {
+                let held = self.sizing_part.is_some_and(|(at, _, _)| at == block);
+                let start = frame.left;
+                let span = row.grid_span();
+                card.child(
+                    div()
+                        .id(("resize-part", block))
+                        .absolute()
+                        .right(-super::grid::GAP)
+                        .w(super::grid::GAP)
+                        .top(px(28.))
+                        .bottom(px(4.))
+                        .cursor_col_resize()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .group("part-edge")
+                        .child(
+                            div()
+                                .rounded(px(2.))
+                                .w(px(3.))
+                                .h(px(22.))
+                                .bg(if held { theme.indicator_active } else { theme.text_muted })
+                                .when(!held, |grip| {
+                                    grip.opacity(0.).group_hover("page-row", |grip| grip.opacity(1.))
+                                })
+                                .group_hover("part-edge", |grip| grip.bg(theme.indicator_active)),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, window, cx| {
+                                keep_press(window, cx);
+                                if !this.page.is_composing() {
+                                    this.sizing_part = Some((block, start, span));
+                                    cx.notify();
+                                }
+                            }),
+                        ),
                 )
             })
             .when(
                 to == Some(Landing::Before(block))
                     || (self.pair(self.grid.row(block)).is_none()
                         && to == Some(Landing::Outside { block, after: false })),
-                |row| row.child(line(div()).top_0()),
+                |row| row.child(line(false)),
             )
             .when(
                 to == Some(Landing::After(block))
                     || (self.pair(self.grid.row(block)).is_none()
                         && to == Some(Landing::Outside { block, after: true })),
-                |row| row.child(line(div()).bottom_0()),
+                |row| row.child(line(true)),
             )
             .when_some(to, |row, to| {
                 if let Landing::Beside {
@@ -1063,7 +1207,21 @@ impl PageEditor {
             })
         };
         let mut menu = PopupMenu::new("page-rows", position);
-        let layout = if blocks.len() == 1 && (blocks[0].column.is_some() || blocks[0].span > 0) {
+        if blocks.len() == 1
+            && blocks[0].column.is_none()
+            && matches!(blocks[0].kind, BlockKind::Property { .. } | BlockKind::Image { .. })
+        {
+            menu = menu
+                .items(words.widths.iter().enumerate().map(|(i, label)| {
+                    let span = (i + 1) as u8;
+                    item(label, Box::new(move |page, rows| page.set_span(rows, span)))
+                        .checked(blocks[0].grid_span() == span)
+                }))
+                .separator();
+        }
+        let layout = if blocks.len() == 1 && blocks[0].is_property() {
+            None
+        } else if blocks.len() == 1 && (blocks[0].column.is_some() || blocks[0].span > 0) {
             Some(
                 item(
                     &words.flatten,

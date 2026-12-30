@@ -267,7 +267,7 @@ impl PageEditor {
                 return Some((pos.block, next));
             }
         }
-        if blocks[pos.block].span > 0 && matches!(blocks[pos.block].kind, BlockKind::Property { .. }) {
+        if blocks[pos.block].grid_span() > 0 && matches!(blocks[pos.block].kind, BlockKind::Property { .. }) {
             match (up, pos.field) {
                 (true, Field::Text) => return Some((pos.block, Field::Name)),
                 (false, Field::Name) => return Some((pos.block, Field::Text)),
@@ -275,8 +275,18 @@ impl PageEditor {
             }
         }
         let current = self.grid.row(pos.block);
-        let column = self.column_at_x(current, self.block_frame(pos.block)?.left);
-        let block = if up && pos.block > column.start {
+        let wrap = self.grid.wraps.get(&current).copied();
+        let column = self.column_at_x(
+            current,
+            self.block_frame(pos.block)?.left,
+            wrap.is_some_and(|at| pos.block >= at),
+        );
+        let block = if let Some(mid) = wrap
+            && pos.block != self.grid.blocks(current).start
+            && up == (pos.block >= mid)
+        {
+            self.column_at_x(current, x, !up).start
+        } else if up && pos.block > column.start {
             pos.block - 1
         } else if !up && pos.block + 1 < column.end {
             pos.block + 1
@@ -285,12 +295,12 @@ impl PageEditor {
             if next >= self.list.item_count() {
                 return None;
             }
-            let range = self.column_at_x(next, x);
+            let range = self.column_at_x(next, x, up);
             if up { range.end - 1 } else { range.start }
         };
         let row = blocks.get(block)?;
         let field = match (&row.kind, pos.field) {
-            (BlockKind::Property { .. }, _) if row.span > 0 => {
+            (BlockKind::Property { .. }, _) if row.grid_span() > 0 => {
                 if up {
                     Field::Text
                 } else {
@@ -330,7 +340,7 @@ impl PageEditor {
             .take_while(move |(_, bounds)| bounds.top() < bottom)
     }
 
-    fn column_at_x(&self, row: usize, x: Pixels) -> Range<usize> {
+    fn column_at_x(&self, row: usize, x: Pixels, lower: bool) -> Range<usize> {
         if let Some(pair) = self.pair(row)
             && let Some(frame) = &self.frame
         {
@@ -340,12 +350,43 @@ impl PageEditor {
                 pair.right
             };
         }
-        let block = self.block_at_x(row, x);
+        let mut blocks = self.grid.blocks(row);
+        if let Some(&mid) = self.grid.wraps.get(&row) {
+            if lower {
+                if self
+                    .block_frame(mid)
+                    .is_some_and(|frame| x < frame.left - super::grid::GAP / 2.)
+                {
+                    return blocks.start..blocks.start + 1;
+                }
+                blocks.start = mid;
+            } else {
+                blocks.end = mid;
+            }
+        }
+        let block = blocks
+            .clone()
+            .rev()
+            .find(|&index| {
+                let Some(block) = self.page.blocks().get(index) else {
+                    return false;
+                };
+                let left = super::grid::margins(block).0;
+                self.block_frame(index)
+                    .is_some_and(|frame| x >= frame.left - left - super::grid::GAP / 2.)
+            })
+            .unwrap_or(blocks.start);
         block..block + 1
     }
 
     fn block_at(&self, row: usize, at: Point<Pixels>) -> usize {
-        let mut column = self.column_at_x(row, at.x);
+        let lower = self
+            .grid
+            .wraps
+            .get(&row)
+            .and_then(|mid| self.block_bounds.get(mid))
+            .is_some_and(|bounds| at.y >= bounds.top());
+        let mut column = self.column_at_x(row, at.x, lower);
         column
             .find(|i| self.block_bounds.get(i).is_some_and(|bounds| at.y < bounds.bottom()))
             .unwrap_or(column.end - 1)
@@ -368,7 +409,7 @@ impl PageEditor {
                 after,
             });
         }
-        if item.span > 0 {
+        if item.grid_span() > 0 {
             return Some(if at.x < frame.left + frame.width / 2. {
                 Landing::Before(block)
             } else {
@@ -395,18 +436,6 @@ impl PageEditor {
         })
     }
 
-    fn block_at_x(&self, row: usize, x: Pixels) -> usize {
-        let blocks = self.grid.blocks(row);
-        blocks
-            .clone()
-            .rev()
-            .find(|&index| {
-                self.block_frame(index)
-                    .is_some_and(|frame| x >= frame.left - super::grid::LEFT - super::grid::GAP / 2.)
-            })
-            .unwrap_or(blocks.start)
-    }
-
     /// The place closest to a point of the window, and the visual row it is on. Below all the rows, it is the end of the
     /// last.
     fn place_at(&self, at: Point<Pixels>) -> Option<(Pos, Option<usize>)> {
@@ -425,7 +454,16 @@ impl PageEditor {
                 off(at.x, bounds.left(), bounds.right()),
             )
         };
-        let fields = self.page.blocks()[block].fields().into_iter();
+        let item = &self.page.blocks()[block];
+        let in_value = item.is_property()
+            && self
+                .painted
+                .get(&(block, Field::Text))
+                .is_some_and(|painted| at.y >= painted.bounds().top() - super::element::VALUE_TOP);
+        let fields = item
+            .fields()
+            .into_iter()
+            .filter(|field| !in_value || *field == Field::Text);
         let (field, painted) = fields
             .filter_map(|field| Some((field, self.painted.get(&(block, field))?)))
             .min_by(|(_, a), (_, b)| {
@@ -485,6 +523,26 @@ impl PageEditor {
 
     /// The mouse moved anywhere in the window.
     pub(super) fn mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if let Some((block, left, old)) = self.sizing_part
+            && let Some(frame) = &self.frame
+        {
+            let width = frame.width;
+            if event.pressed_button.is_none() {
+                self.sizing_part = None;
+            } else {
+                let step = (width + super::grid::GAP) / 4.;
+                let span = ((event.position.x - left + super::grid::GAP) / step)
+                    .round()
+                    .clamp(1., 4.) as u8;
+                if span == old {
+                    return;
+                }
+                self.sizing_part = Some((block, left, span));
+            }
+            self.layout_parts(width);
+            cx.notify();
+            return;
+        }
         if let Some((row, old)) = self.resizing
             && let Some(frame) = &self.frame
         {
@@ -578,6 +636,12 @@ impl PageEditor {
         if self.selecting.take().is_some() {
             if let Some(target) = self.pressed_link.take() {
                 cx.emit(PageEditorEvent::OpenLink(target));
+            }
+            cx.notify();
+        }
+        if let Some((block, _, span)) = self.sizing_part.take() {
+            if self.page.blocks()[block].grid_span() != span {
+                self.change(cx, |page| page.set_span(block..block + 1, span));
             }
             cx.notify();
         }

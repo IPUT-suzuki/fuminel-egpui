@@ -168,6 +168,8 @@ pub struct PageEditor {
     grid: grid::Grid,
     block_bounds: HashMap<usize, Bounds<Pixels>>,
     resizing: Option<(usize, u8)>,
+    /// Block, original left edge and preview width. Commit once on release.
+    sizing_part: Option<(usize, Pixels, u8)>,
     list: ListState,
     /// The number of each row that is in a numbered list; empty until counted again.
     numbers: Vec<u32>,
@@ -254,6 +256,7 @@ impl PageEditor {
             grid: grid::Grid::default(),
             block_bounds: HashMap::new(),
             resizing: None,
+            sizing_part: None,
             list: ListState::new(1, ListAlignment::Top, px(200.)).with_uniform_item_height(px(28.)),
             numbers: Vec::new(),
             frame: None,
@@ -368,7 +371,7 @@ impl PageEditor {
         if !self.hint_editing && !self.read_only && !self.page.is_composing() {
             let first = self.page.blocks().iter().position(Block::is_input);
             if let Some(block) = first
-                && self.page.blocks()[block].shows_hint()
+                && self.page.blocks()[block].line.text.is_empty()
             {
                 self.act(cx, |page| page.select(page::Pos::text(block, 0), false));
             }
@@ -409,6 +412,11 @@ impl PageEditor {
             self.commit(cx);
             self.read_only = read_only;
             self.resizing = None;
+            if self.sizing_part.take().is_some()
+                && let Some(frame) = &self.frame
+            {
+                self.layout_parts(frame.width);
+            }
             self.slash = None;
             self.grip = None;
             self.menu = None;
@@ -612,6 +620,7 @@ impl PageEditor {
         }
         if self.page.take_reshaped() {
             self.resizing = None;
+            self.sizing_part = None;
             self.numbers.clear();
             let width = self.frame.as_ref().map_or(px(0.), |frame| frame.width);
             if self.reflow(width, true) {

@@ -1,6 +1,6 @@
 //! Parts keep their order in the document. Only the list of visible rows groups them into columns.
 
-use super::{Block, PageEditor, element::Frame};
+use super::{Block, BlockKind, PageEditor, element::Frame};
 use gpui::{Pixels, px};
 use std::{collections::HashMap, ops::Range};
 
@@ -40,6 +40,9 @@ pub(super) const RIGHT: Pixels = px(10.);
 #[derive(Default)]
 pub(super) struct Grid {
     columns: usize,
+    /// Start of a second line of properties beside a leading image.
+    pub wraps: HashMap<usize, usize>,
+    preview: Option<(usize, u8)>,
     show_pairs: bool,
     rows: Vec<Range<usize>>,
     pairs: HashMap<usize, Pair>,
@@ -56,13 +59,22 @@ fn columns(width: Pixels) -> usize {
 }
 
 impl Grid {
+    #[cfg(test)]
     fn new(blocks: &[Block], width: Pixels) -> Self {
+        Self::layout(blocks, width, None)
+    }
+
+    fn layout(blocks: &[Block], width: Pixels, preview: Option<(usize, u8)>) -> Self {
         let mut grid = Self {
             columns: columns(width),
+            preview,
             show_pairs: width >= PAIR_MIN,
             ..Self::default()
         };
-        if !blocks.iter().any(|block| block.span > 0 || block.column.is_some()) {
+        if !blocks
+            .iter()
+            .any(|block| block.grid_span() > 0 || block.column.is_some())
+        {
             return grid;
         }
         let mut index = 0;
@@ -105,7 +117,31 @@ impl Grid {
                 index = end;
                 continue;
             }
-            let span = grid.span(block);
+            let span = grid.span(index, block);
+            if used + span > capacity && span < capacity && matches!(block.kind, BlockKind::Image { .. }) {
+                // Pack up to two lines of fields to the right of an image, leaving document order intact.
+                let fill = |mut end: usize| {
+                    let mut room = capacity - span;
+                    while let Some(next) = blocks.get(end).filter(|b| b.is_property()) {
+                        let size = grid.span(end, next);
+                        if size > room {
+                            break;
+                        }
+                        room -= size;
+                        end += 1;
+                    }
+                    end
+                };
+                let middle = fill(index + 1);
+                let end = fill(middle);
+                if end > middle {
+                    grid.wraps.insert(grid.rows.len(), middle);
+                    grid.rows.push(index..end);
+                    index = end;
+                    used = capacity;
+                    continue;
+                }
+            }
             if used + span > capacity {
                 grid.rows.push(index..index + 1);
                 used = span;
@@ -118,9 +154,17 @@ impl Grid {
         grid
     }
 
-    fn span(&self, block: &Block) -> usize {
-        match block.span {
-            1..=4 => (block.span as usize * self.columns).div_ceil(4),
+    pub fn can_resize(&self) -> bool {
+        self.columns == 4
+    }
+
+    fn span(&self, index: usize, block: &Block) -> usize {
+        match self
+            .preview
+            .filter(|(at, _)| *at == index)
+            .map_or_else(|| block.grid_span(), |(_, span)| span)
+        {
+            span @ 1..=4 => (span as usize * self.columns).div_ceil(4),
             _ => self.columns,
         }
     }
@@ -141,13 +185,25 @@ impl Grid {
         }
     }
 
-    /// Older pages can still have runs of quarter-width blocks.
+    /// Horizontal offset and width for a slot in the displayed row.
     fn slot(&self, blocks: &[Block], block: usize, width: Pixels) -> (Pixels, Pixels) {
         let start = self.blocks(self.row(block)).start;
-        let before: usize = blocks[start..block].iter().map(|b| self.span(b)).sum();
+        let wrap = self.wraps.get(&self.row(block)).copied().filter(|&at| at <= block);
+        let before: usize = (start..block)
+            .filter(|&i| i == start || i >= wrap.unwrap_or(start))
+            .map(|i| self.span(i, &blocks[i]))
+            .sum();
         let at = |i| ((width + GAP) * i as f32 / self.columns as f32).floor();
         let left = at(before);
-        (left, at(before + self.span(&blocks[block])) - left - GAP)
+        (left, at(before + self.span(block, &blocks[block])) - left - GAP)
+    }
+}
+
+pub(super) fn margins(block: &Block) -> (Pixels, Pixels) {
+    if block.is_tile() {
+        (px(0.), px(0.))
+    } else {
+        (LEFT, RIGHT)
     }
 }
 
@@ -156,7 +212,13 @@ impl PageEditor {
         if !changed && self.grid.columns == columns(width) && self.grid.show_pairs == (width >= PAIR_MIN) {
             return false;
         }
-        let grid = Grid::new(self.page.blocks(), width);
+        self.sizing_part = None;
+        self.layout_parts(width)
+    }
+
+    pub(super) fn layout_parts(&mut self, width: Pixels) -> bool {
+        let preview = self.sizing_part.map(|(index, _, span)| (index, span));
+        let grid = Grid::layout(self.page.blocks(), width, preview);
         self.resizing = None;
         let was_active = self.grid.active();
         let mut top = self.list.logical_scroll_top();
@@ -197,10 +259,11 @@ impl PageEditor {
                 frame.left += width + SEAM;
                 frame.width -= width + SEAM;
             }
-        } else if self.page.blocks().get(block)?.span > 0 {
+        } else if self.page.blocks().get(block)?.grid_span() > 0 {
             let (left, width) = self.grid.slot(self.page.blocks(), block, frame.width);
-            frame.left += left + LEFT;
-            frame.width = (width - LEFT - RIGHT).max(px(1.));
+            let (leading, trailing) = margins(&self.page.blocks()[block]);
+            frame.left += left + leading;
+            frame.width = (width - leading - trailing).max(px(1.));
         }
         Some(frame)
     }
@@ -209,6 +272,24 @@ impl PageEditor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_image_shares_two_lines_with_fields_without_reordering_them() {
+        let mut blocks = [1, 1, 1, 1, 1, 2, 1].map(|span| Block {
+            span,
+            ..Block::new(BlockKind::Property { name: "field".into() }, "")
+        });
+        blocks[0].kind = BlockKind::Image { key: String::new() };
+        let wide = Grid::new(&blocks, px(720.));
+        assert_eq!(wide.rows, [0..6, 6..7]);
+        assert_eq!(wide.wraps.get(&0), Some(&4));
+        assert_eq!(wide.slot(&blocks, 1, px(720.)), wide.slot(&blocks, 4, px(720.)));
+        assert_eq!(wide.slot(&blocks, 5, px(720.)), (px(365.), px(355.)));
+        let preview = Grid::layout(&blocks, px(720.), Some((1, 2)));
+        assert_eq!(preview.wraps.get(&0), Some(&3));
+        assert_eq!(blocks[1].span, 1);
+        assert!(Grid::new(&blocks, px(260.)).wraps.is_empty());
+    }
 
     #[test]
     fn parts_wrap_without_changing_their_saved_widths() {

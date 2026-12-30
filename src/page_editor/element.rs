@@ -15,6 +15,9 @@ use crate::theme::ActiveTheme;
 use super::PageEditor;
 use super::content::{BlockKind, Field, LineStyle};
 
+/// Horizontal and vertical insets including the border of a property value.
+pub(super) const VALUE_PAD: Pixels = px(10.);
+pub(super) const VALUE_TOP: Pixels = px(6.);
 /// The room at each side of the texts. The handle that moves a row is in the left one.
 pub(super) const GUTTER: Pixels = px(44.);
 /// How much further in each level of a list is.
@@ -119,12 +122,13 @@ impl PageEditor {
                 }
             }
             (BlockKind::Quote, _) => look.left = QUOTE,
-            (BlockKind::Property { .. }, Field::Name) if row.span > 0 => {
+            (BlockKind::Property { .. }, Field::Name) if row.grid_span() > 0 => {
                 look.color = theme.text_muted;
+                look.width = frame.width - px(24.);
                 look.size = (frame.size * 0.85).round();
                 look.line_height = (frame.line_height * 0.8).round();
             }
-            (BlockKind::Property { .. }, Field::Text) if row.span > 0 => {}
+            (BlockKind::Property { .. }, Field::Text) if row.grid_span() > 0 => look.left = VALUE_PAD,
             (BlockKind::Property { .. }, Field::Name) => {
                 look.color = theme.text_muted;
                 look.width = Self::name_width(frame) - px(8.);
@@ -145,6 +149,9 @@ impl PageEditor {
         }
         if field == Field::Text {
             look.width = frame.width - look.left;
+            if row.is_property() {
+                look.width -= VALUE_PAD;
+            }
         }
         look.width = look.width.max(look.size);
         Some(look)
@@ -172,8 +179,11 @@ impl PageEditor {
         let text = row.text_of(field);
         if text.is_empty() {
             // One without a line break: it would be several lines.
-            let empty_page = self.page.blocks().len() == 1 && row.kind == BlockKind::Text && row.hint.is_empty();
-            let hint: String = if (row.span > 0
+            let empty_page = block + 1 == self.page.blocks().len()
+                && (block == 0 || self.page.blocks()[block - 1].is_property())
+                && row.kind == BlockKind::Text
+                && row.hint.is_empty();
+            let hint: String = if (row.grid_span() > 0
                 || (row.column.is_some() && row.kind == BlockKind::Text)
                 || matches!(row.kind, BlockKind::Property { .. } | BlockKind::Image { .. }))
                 && (field == Field::Name || row.hint.is_empty())

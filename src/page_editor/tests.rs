@@ -635,6 +635,39 @@ fn parts_share_a_row_and_keep_their_own_input_and_undo(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn property_values_in_both_rows_remain_clickable_after_resizing(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("", cx);
+    let cx = &mut cx;
+    let mut blocks = vec![Block {
+        span: 1,
+        ..Block::new(BlockKind::Image { key: String::new() }, "")
+    }];
+    blocks.extend(["a", "b", "c", "d", "e"].map(|name| Block {
+        span: 1,
+        ..Block::new(BlockKind::Property { name: name.into() }, "")
+    }));
+    editor.update(cx, |e, cx| e.set_blocks(blocks.clone(), cx));
+    let first = point_of(&editor, Pos::text(1, 0), cx);
+    let lower = point_of(&editor, Pos::text(4, 0), cx);
+    assert_eq!(first.x, lower.x);
+    assert!(lower.y > first.y);
+    let step = point_of(&editor, Pos::text(2, 0), cx).x - first.x;
+    let edge = first + point(step - super::element::VALUE_PAD - super::grid::GAP / 2., px(0.));
+    drag(edge, edge + point(step, px(0.)), cx);
+    editor.read_with(cx, |editor, _| assert_eq!(editor.blocks()[1].span, 2));
+    let after = point_of(&editor, Pos::text(3, 0), cx);
+    assert_eq!(after.x, first.x);
+    cx.simulate_click(after - point(px(8.), px(16.)), Modifiers::default());
+    cx.simulate_input("海");
+    editor.read_with(cx, |editor, _| assert_eq!(editor.blocks()[3].line.text, "海"));
+    editor.update(cx, |e, cx| {
+        e.undo(cx);
+        e.undo(cx);
+    });
+    editor.read_with(cx, |e, _| assert_eq!(e.blocks(), blocks));
+}
+
+#[gpui::test]
 fn dragging_a_part_sideways_keeps_the_other_part_and_undo(cx: &mut TestAppContext) {
     let (editor, _, mut cx) = open("", cx);
     let cx = &mut cx;

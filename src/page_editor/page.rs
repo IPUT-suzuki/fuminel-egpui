@@ -821,6 +821,19 @@ impl Page {
         let row = &self.blocks[head.block];
         match (head.field, &row.kind) {
             (Field::Name, _) => self.select(Pos::text(head.block, row.line.text.len()), false),
+            // Keep adjacent properties together. Enter never splits a value between two fields.
+            (Field::Text, _)
+                if row.is_property()
+                    && self
+                        .blocks
+                        .get(head.block + 1)
+                        .is_some_and(|next| next.is_property() || next == &Block::default()) =>
+            {
+                self.select(
+                    Pos::text(head.block + 1, self.blocks[head.block + 1].line.text.len()),
+                    false,
+                );
+            }
             (Field::Cell(at, column), BlockKind::Table { rows }) if at + 1 < rows.len() => {
                 let field = Field::Cell(at + 1, column);
                 let offset = row.text_of(field).len();
@@ -1018,6 +1031,9 @@ impl Page {
     pub fn set_kind(&mut self, rows: Range<usize>, kind: &BlockKind) {
         let mut new = self.blocks[rows.clone()].to_vec();
         for row in new.iter_mut().filter(|row| row.kind.flows()) {
+            if row.is_property() && !matches!(kind, BlockKind::Property { .. }) {
+                row.span = 0;
+            }
             row.kind = kind.clone();
             if !kind.is_list() {
                 row.depth = 0;
@@ -1180,12 +1196,21 @@ impl Page {
         let at = block + usize::from(!empty);
         let mut row = Block::new(kind, "");
         row.column = current.column;
+        if row.is_property() {
+            row.span = 1;
+        }
         let after = Pos {
             block: at,
             field: row.first_field(),
             offset: 0,
         };
-        self.edit(at..block + 1, vec![row], after.into(), false);
+        // On a blank page leave the body available to click below the first property.
+        let end = if row.is_property() && self.blocks.len() == 1 && current == &Block::default() {
+            at
+        } else {
+            block + 1
+        };
+        self.edit(at..end, vec![row], after.into(), false);
     }
 
     pub fn drop_rows(&mut self, rows: Range<usize>, landing: Landing) {

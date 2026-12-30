@@ -25,7 +25,7 @@ pub struct PageColumn {
 pub struct Block {
     /// What the row is.
     pub kind: BlockKind,
-    /// The width of a part, in quarters of the page. Zero is an ordinary line.
+    /// The width of a part, in quarters of the page. Zero uses the default for its kind.
     pub span: u8,
     /// A column of a section, or None for an independent line.
     pub column: Option<PageColumn>,
@@ -293,9 +293,28 @@ impl Block {
         self.has_line() && !self.line.text.is_empty()
     }
 
+    /// Standalone properties use one slot unless a different width was saved.
+    pub(super) fn grid_span(&self) -> u8 {
+        if self.is_property() {
+            self.span.max(1)
+        } else {
+            self.span
+        }
+    }
+
+    pub(super) fn is_property(&self) -> bool {
+        self.column.is_none() && matches!(self.kind, BlockKind::Property { .. })
+    }
+
+    /// Grid images and properties share the same resize and insertion controls.
+    pub(super) fn is_tile(&self) -> bool {
+        self.is_property() || (self.span > 0 && matches!(self.kind, BlockKind::Image { .. }))
+    }
+
     /// A template's prompt stays on the row after a value has been written.
     pub(super) fn is_input(&self) -> bool {
-        !self.hint.is_empty() && matches!(self.kind, BlockKind::Property { .. } | BlockKind::Text)
+        self.is_property()
+            || (!self.hint.is_empty() && matches!(self.kind, BlockKind::Property { .. } | BlockKind::Text))
     }
 
     pub(super) fn shows_hint(&self) -> bool {

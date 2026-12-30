@@ -13,6 +13,7 @@ use super::content::BlockKind;
 pub struct PageWords {
     pub text: SharedString,
     pub show_more: SharedString,
+    pub heading: SharedString,
     pub heading_1: SharedString,
     pub heading_2: SharedString,
     pub heading_3: SharedString,
@@ -51,6 +52,7 @@ impl Default for PageWords {
         Self {
             text: "Text".into(),
             show_more: "Show more".into(),
+            heading: "Heading".into(),
             heading_1: "Heading 1".into(),
             heading_2: "Heading 2".into(),
             heading_3: "Heading 3".into(),
@@ -112,33 +114,54 @@ pub(super) struct Choice {
     aliases: &'static str,
 }
 
-/// The kinds of rows, in the order they are offered in.
-pub(super) fn choices(words: &PageWords, in_column: bool, expanded: bool) -> Vec<Choice> {
-    let choice = |label: &SharedString, icon, kind, aliases| Choice {
+fn choice(label: &SharedString, icon: IconName, kind: BlockKind, aliases: &'static str) -> Choice {
+    Choice {
         label: label.clone(),
         icon,
         action: Some(Insert::Block(kind)),
         aliases,
-    };
-    let mut items = vec![
+    }
+}
+
+/// Size is chosen when styling a row, not when adding it.
+pub(super) fn text_styles(words: &PageWords) -> [Choice; 4] {
+    [
         choice(&words.text, IconName::Type, BlockKind::Text, "text 文章 ぶんしょう"),
         choice(
-            &words.property,
-            IconName::Tag,
-            BlockKind::Property { name: String::new() },
-            "property 項目 こうもく",
+            &words.heading_1,
+            IconName::Heading1,
+            BlockKind::Heading(1),
+            "heading1 h1 見出し1 みだし1",
+        ),
+        choice(
+            &words.heading_2,
+            IconName::Heading2,
+            BlockKind::Heading(2),
+            "heading2 h2 見出し2 みだし2",
+        ),
+        choice(
+            &words.heading_3,
+            IconName::Heading3,
+            BlockKind::Heading(3),
+            "heading3 h3 見出し3 みだし3",
+        ),
+    ]
+}
+
+/// The kinds of rows, in the order they are offered in.
+pub(super) fn choices(words: &PageWords, in_column: bool, expanded: bool) -> Vec<Choice> {
+    let mut items = vec![
+        choice(
+            &words.heading,
+            IconName::Type,
+            BlockKind::Heading(1),
+            "heading h1 見出し みだし",
         ),
         choice(
             &words.image,
             IconName::Image,
             BlockKind::Image { key: String::new() },
             "image 画像 がぞう",
-        ),
-        choice(
-            &words.heading_1,
-            IconName::Heading1,
-            BlockKind::Heading(1),
-            "heading1 h1 見出し1 みだし1",
         ),
         choice(
             &words.bullet,
@@ -157,6 +180,12 @@ pub(super) fn choices(words: &PageWords, in_column: bool, expanded: bool) -> Vec
         return items;
     }
     items.extend([
+        choice(
+            &words.property,
+            IconName::Tag,
+            BlockKind::Property { name: String::new() },
+            "property 項目 こうもく",
+        ),
         if in_column {
             Choice {
                 label: words.below_columns.clone(),
@@ -172,18 +201,6 @@ pub(super) fn choices(words: &PageWords, in_column: bool, expanded: bool) -> Vec
                 aliases: "column 列 れつ 右 みぎ",
             }
         },
-        choice(
-            &words.heading_2,
-            IconName::Heading2,
-            BlockKind::Heading(2),
-            "heading2 h2 見出し2 みだし2",
-        ),
-        choice(
-            &words.heading_3,
-            IconName::Heading3,
-            BlockKind::Heading(3),
-            "heading3 h3 見出し3 みだし3",
-        ),
         choice(
             &words.numbered,
             IconName::ListOrdered,

@@ -16,7 +16,7 @@ use super::content::{BlockKind, Field, LineColor, LineStyle, numbers};
 use super::element::{CELL, FieldElement, Frame, GUTTER, INDENT, QUOTE};
 use super::grid::{Landing, SEAM};
 use super::page::TableEdit;
-use super::words::{Choice, Insert, PageWords, choices};
+use super::words::{Choice, Insert, PageWords, choices, text_styles};
 use super::{Grip, Menu, PageEditor, PageEditorEvent, Slash};
 
 /// How near the window's edges what floats comes.
@@ -466,7 +466,18 @@ impl PageEditor {
                 } = to
                     && target == block
                 {
+                    let half = (frame.width - SEAM) / 2.;
                     row.child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .w(half)
+                            .rounded(px(4.))
+                            .bg(theme.indicator_active.opacity(0.12))
+                            .map(|area| if side { area.right(right) } else { area.left(left) }),
+                    )
+                    .child(
                         div()
                             .absolute()
                             .top_0()
@@ -713,6 +724,40 @@ impl PageEditor {
         } else {
             theme.text_secondary
         };
+        let block = start.block;
+        let style = (start.block == end.block
+            && matches!(self.page.blocks()[block].kind, BlockKind::Text | BlockKind::Heading(_)))
+        .then(|| {
+            let words = PageWords::get(cx);
+            let label = match self.page.blocks()[block].kind {
+                BlockKind::Heading(1) => words.heading_1,
+                BlockKind::Heading(2) => words.heading_2,
+                BlockKind::Heading(_) => words.heading_3,
+                _ => words.heading,
+            };
+            div()
+                .id("heading")
+                .h(px(28.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .rounded(px(6.))
+                .cursor_pointer()
+                .text_color(theme.text_secondary)
+                .hover(|b| b.bg(theme.surface_hover))
+                .child(label)
+                .child(Icon::new(IconName::ChevronDown).size(px(13.)).color(theme.text_muted))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        keep_press(window, cx);
+                        this.coloring = false;
+                        this.menu = Some((event.position, Menu::TextStyle(block)));
+                        cx.notify();
+                    }),
+                )
+        });
         let band = div()
             .flex()
             .gap(px(2.))
@@ -744,7 +789,8 @@ impl PageEditor {
                         cx.emit(PageEditorEvent::PickLink);
                     }
                 }),
-            ));
+            ))
+            .children(style);
         let colors = self.coloring.then(|| {
             let choices = std::iter::once(None).chain(LineColor::ALL.map(Some));
             div().flex().gap(px(2.)).children(choices.map(|color| {
@@ -792,6 +838,14 @@ impl PageEditor {
         let mut choices = self.insertions(slash.block, slash.expanded || !query.is_empty(), cx);
         if !query.is_empty() {
             choices.retain(|choice| choice.is_found_by(query));
+            // Keep explicit shortcuts such as /h2 without showing every size for /heading.
+            if choices.is_empty() {
+                choices.extend(
+                    text_styles(&PageWords::get(cx))
+                        .into_iter()
+                        .filter(|choice| choice.is_found_by(query)),
+                );
+            }
         }
         choices
     }
@@ -940,12 +994,59 @@ impl PageEditor {
                 };
                 Some(text_menu(*position, Vec::new(), enabled, on_select, on_close, cx))
             }
+            Menu::TextStyle(block) => {
+                let items = self.kind_items(*block..*block + 1, text_styles(&PageWords::get(cx)), cx);
+                Some(
+                    PopupMenu::new("text-style", *position)
+                        .items(items)
+                        .on_close(on_close)
+                        .into_any_element(),
+                )
+            }
             Menu::Rows(rows) => Some(
                 self.render_rows_menu(*position, rows.clone(), cx)
                     .on_close(on_close)
                     .into_any_element(),
             ),
         }
+    }
+
+    fn kind_items(
+        &self,
+        rows: Range<usize>,
+        styles: impl IntoIterator<Item = Choice>,
+        cx: &Context<Self>,
+    ) -> Vec<PopupMenuItem> {
+        let blocks = &self.page.blocks()[rows.clone()];
+        styles
+            .into_iter()
+            .filter_map(|choice| {
+                let Some(Insert::Block(kind)) = choice.action else {
+                    return None;
+                };
+                if !kind.is_plain() {
+                    return None;
+                }
+                let checked = blocks.len() == 1
+                    && (blocks[0].kind == kind
+                        || matches!((&blocks[0].kind, &kind), (BlockKind::Todo(_), BlockKind::Todo(_))));
+                let (editor, rows) = (cx.weak_entity(), rows.clone());
+                Some(
+                    PopupMenuItem::new(choice.label)
+                        .icon(Icon::new(choice.icon))
+                        .checked(checked)
+                        .on_select(move |_, cx| {
+                            if !checked {
+                                editor
+                                    .update(cx, |this, cx| {
+                                        this.change(cx, |page| page.set_kind(rows.clone(), &kind))
+                                    })
+                                    .ok();
+                            }
+                        }),
+                )
+            })
+            .collect()
     }
 
     fn render_rows_menu(&self, position: Point<Pixels>, rows: Range<usize>, cx: &mut Context<Self>) -> PopupMenu {
@@ -979,23 +1080,12 @@ impl PageEditor {
             None
         };
         if blocks.iter().any(|block| block.kind.flows()) {
-            let kinds = choices(&words, false, true).into_iter().filter_map(|choice| {
-                let Some(Insert::Block(kind)) = choice.action else {
-                    return None;
-                };
-                if !kind.is_plain() {
-                    return None;
-                }
-                let one = blocks.len() == 1;
-                let same = one && std::mem::discriminant(&blocks[0].kind) == std::mem::discriminant(&kind);
-                let checked = same
-                    && !matches!((&blocks[0].kind, &kind), (BlockKind::Heading(a), BlockKind::Heading(b)) if a != b);
-                Some(
-                    item(&choice.label, Box::new(move |page, rows| page.set_kind(rows, &kind)))
-                        .icon(Icon::new(choice.icon))
-                        .checked(checked),
-                )
-            });
+            let styles = text_styles(&words).into_iter().chain(
+                choices(&words, false, true)
+                    .into_iter()
+                    .filter(|choice| !matches!(choice.action, Some(Insert::Block(BlockKind::Heading(_))))),
+            );
+            let kinds = self.kind_items(rows.clone(), styles, cx);
             let turn = PopupMenuItem::new(words.turn_into.clone()).icon(Icon::new(IconName::RefreshCw));
             menu = menu.item(turn.submenu(kinds));
         }

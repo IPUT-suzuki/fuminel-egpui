@@ -131,6 +131,7 @@ enum Menu {
     Text,
     /// What can be done with these rows.
     Rows(Range<usize>),
+    TextStyle(usize),
     Add {
         block: usize,
         expanded: bool,
@@ -346,7 +347,10 @@ impl PageEditor {
         if self.page.blocks().len() != count {
             // They were of rows that may be elsewhere now.
             self.grip = None;
-            if matches!(self.menu, Some((_, Menu::Rows(_) | Menu::Add { .. }))) {
+            if matches!(
+                self.menu,
+                Some((_, Menu::Rows(_) | Menu::TextStyle(_) | Menu::Add { .. }))
+            ) {
                 self.menu = None;
             }
             self.slash = None;

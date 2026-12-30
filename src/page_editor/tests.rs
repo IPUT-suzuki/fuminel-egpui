@@ -119,7 +119,7 @@ fn the_slash_lists_what_can_be_put_in(cx: &mut TestAppContext) {
     // Moved along, and closed: then Enter is only Enter.
     cx.simulate_keystrokes("enter");
     cx.simulate_input("／");
-    cx.simulate_keystrokes("down down down down enter");
+    cx.simulate_keystrokes("down down enter");
     cx.simulate_input("b /");
     cx.simulate_keystrokes("escape enter");
     assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- ");
@@ -140,6 +140,23 @@ fn the_slash_lists_what_can_be_put_in(cx: &mut TestAppContext) {
     assert_eq!(text(&editor, cx), "a\n## 題\n- b /\n- 1/\n![]()");
 }
 
+#[test]
+fn only_one_heading_is_offered_before_choosing_a_size() {
+    let words = PageWords::default();
+    for in_column in [true, false] {
+        let short = words::choices(&words, in_column, false);
+        assert_eq!(
+            short.iter().map(|c| &c.label).collect::<Vec<_>>(),
+            [&words.heading, &words.image, &words.bullet, &words.show_more]
+        );
+        let all = words::choices(&words, in_column, true);
+        assert!(!all.iter().any(|c| matches!(
+            c.action,
+            Some(words::Insert::Block(BlockKind::Text | BlockKind::Heading(2..)))
+        )));
+    }
+}
+
 #[gpui::test]
 fn plus_and_slash_offer_the_same_blocks_in_the_same_order(cx: &mut TestAppContext) {
     let (editor, _, mut cx) = open("", cx);
@@ -151,15 +168,15 @@ fn plus_and_slash_offer_the_same_blocks_in_the_same_order(cx: &mut TestAppContex
         cx.simulate_keystrokes("enter");
         draw(cx);
     };
-    for index in 0..13 {
+    for index in 0..10 {
         editor.update(cx, |e, cx| e.set_blocks(vec![Block::default()], cx));
         put(&editor, Pos::text(0, 0), cx);
         let plus = point_of(&editor, Pos::text(0, 0), cx) - point(px(34.), px(0.));
         cx.simulate_click(plus, Modifiers::default());
         draw(cx);
         // The popup starts with no highlighted item.
-        if index >= 5 {
-            pick(6, cx);
+        if index >= 3 {
+            pick(4, cx);
             assert!(editor.read_with(cx, |e, _| matches!(e.menu, Some((_, Menu::Add { expanded: true, .. })))));
         }
         pick(index + 1, cx);
@@ -167,10 +184,10 @@ fn plus_and_slash_offer_the_same_blocks_in_the_same_order(cx: &mut TestAppContex
         editor.update(cx, |e, cx| e.set_blocks(vec![Block::default()], cx));
         put(&editor, Pos::text(0, 0), cx);
         cx.simulate_input("／");
-        if index >= 5 {
-            pick(5, cx);
+        if index >= 3 {
+            pick(3, cx);
             assert_eq!(text(&editor, cx), "／");
-            pick(index - 5, cx);
+            pick(index - 3, cx);
         } else {
             pick(index, cx);
         }

@@ -185,6 +185,8 @@ impl PageEditor {
                     Field::Text => words.part_value.to_string(),
                     _ => String::new(),
                 }
+            } else if matches!(row.kind, BlockKind::Heading(_)) && row.hint.is_empty() && !self.read_only {
+                super::PageWords::get(cx).heading.to_string()
             } else if empty_page {
                 self.placeholder.replace(['\n', '\r'], " ")
             } else if field == Field::Text {

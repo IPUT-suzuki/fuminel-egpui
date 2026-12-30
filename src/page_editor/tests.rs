@@ -635,6 +635,24 @@ fn parts_share_a_row_and_keep_their_own_input_and_undo(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn a_sheet_keeps_the_grid_above_the_body_and_inserts_each_field_once(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open_with("body", |e| e.sheet(), cx);
+    editor.update(&mut cx, |e, cx| {
+        e.add_to_sheet(BlockKind::Property { name: "a".into() }, cx);
+        e.add_to_sheet(BlockKind::Image { key: String::new() }, cx);
+        e.add_to_sheet(BlockKind::Property { name: "b".into() }, cx);
+        e.add_to_sheet(BlockKind::Heading(2), cx);
+        assert!(matches!(e.blocks()[0].kind, BlockKind::Image { .. }));
+        assert_eq!(e.blocks()[1].kind, BlockKind::Property { name: "a".into() });
+        assert_eq!(e.blocks()[2].kind, BlockKind::Property { name: "b".into() });
+        assert_eq!(e.blocks()[3].kind, BlockKind::Heading(2));
+        assert_eq!(e.blocks()[4].line.text, "body");
+        e.undo(cx);
+        assert_eq!(e.blocks()[3].line.text, "body");
+    });
+}
+
+#[gpui::test]
 fn property_values_in_both_rows_remain_clickable_after_resizing(cx: &mut TestAppContext) {
     let (editor, _, mut cx) = open("", cx);
     let cx = &mut cx;

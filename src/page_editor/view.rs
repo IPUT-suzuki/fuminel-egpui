@@ -247,9 +247,8 @@ impl PageEditor {
                 line(blocks.clone(), window, cx)
             };
             let last = blocks.end - 1;
-            let add = !self.read_only
-                && self.page.blocks()[last].is_tile()
-                && !self.page.blocks().get(blocks.end).is_some_and(|b| b.is_tile());
+            let end_of_grid =
+                self.page.blocks()[last].is_tile() && !self.page.blocks().get(blocks.end).is_some_and(|b| b.is_tile());
             row = row.child(
                 div()
                     .w(width)
@@ -257,11 +256,21 @@ impl PageEditor {
                     .flex_col()
                     .py(px(5.))
                     .child(parts)
-                    .when(add, |section| section.child(self.add_property(last, cx))),
+                    .when(end_of_grid && self.sheet, |section| {
+                        section
+                            .pb(px(15.))
+                            .mb(px(10.))
+                            .border_b_1()
+                            .border_color(cx.theme().border)
+                    })
+                    .when(end_of_grid && !self.sheet && !self.read_only, |section| {
+                        section.child(self.add_property(last, cx))
+                    }),
             );
         } else {
             row = row.child(self.render_block(blocks.start, window, cx));
             if !self.read_only
+                && !self.sheet
                 && index == 0
                 && self.page.blocks().len() == 1
                 && self.page.blocks()[0] == super::Block::default()
@@ -506,7 +515,8 @@ impl PageEditor {
             )
         };
         let measure = cx.weak_entity();
-        let show = active || self.grip.as_ref().is_some_and(|g| g.rows.contains(&block));
+        let show = (active && (!self.sheet || window.last_input_was_touch()))
+            || self.grip.as_ref().is_some_and(|g| g.rows.contains(&block));
         div()
             .group("page-row")
             .relative()

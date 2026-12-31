@@ -8,7 +8,6 @@
 mod drawing;
 mod elbow;
 mod transform;
-use elbow::Bend;
 use transform::Transform;
 mod geometry;
 mod paint;
@@ -138,7 +137,7 @@ pub enum BoardEvent {
     Draw(Stroke),
     /// A single stroke was resized or rotated.
     Transform(u64, Stroke),
-    /// A new connector, an edited elbow, or a reattached endpoint.
+    /// A new connector or a reattached endpoint.
     Connect(Option<u64>, Wire),
     /// A label was dragged along its connector.
     Label(u64, f64),
@@ -217,21 +216,18 @@ impl Camera {
 enum Grip {
     Ink(Transform),
     End(usize),
-    Bend(Bend),
 }
 impl Grip {
     fn cursor(self) -> gpui::CursorStyle {
         match self {
             Self::Ink(h) => h.cursor(),
             Self::End(_) => gpui::CursorStyle::OpenHand,
-            Self::Bend(h) => h.cursor(),
         }
     }
 }
 
 enum Gesture {
     Transform(u64, Transform, Stroke),
-    Bend(u64, Bend, Wire),
     Move(Option<u64>),
     Pan(BoardPoint),
     Marquee(BTreeSet<u64>),
@@ -352,7 +348,7 @@ impl Whiteboard {
         }
         if matches!(
             self.drag.as_ref().map(|d| &d.mode),
-            Some(Gesture::Transform(..) | Gesture::Bend(..) | Gesture::Connect { key: Some(_), .. })
+            Some(Gesture::Transform(..) | Gesture::Connect { key: Some(_), .. })
         ) {
             // Never commit a stale preview over a newer scene.
             self.drag = None;
@@ -576,7 +572,6 @@ impl Whiteboard {
     fn current_grip(&self) -> Option<Grip> {
         match self.drag.as_ref().map(|d| &d.mode) {
             Some(Gesture::Transform(_, h, _)) => Some(Grip::Ink(*h)),
-            Some(Gesture::Bend(_, h, _)) => Some(Grip::Bend(*h)),
             Some(_) => None,
             None => self.pointer.and_then(|p| self.grip(p)),
         }
@@ -636,18 +631,6 @@ impl Whiteboard {
                     *preview = s.transformed(*handle, self.at(d.down), pos, shift);
                 }
             }
-            Gesture::Bend(id, handle, wire) => {
-                if let Some(original) = self.drawing.wires.get(id)
-                    && let Some(path) = original.path(&self.cards)
-                {
-                    let next = handle.moved(&path, delta, original.ends.map(|e| e.target().is_some()));
-                    if next == path {
-                        wire.manual_path.clone_from(&original.manual_path);
-                    } else {
-                        wire.manual_path = if next.len() >= 3 { next } else { vec![] };
-                    }
-                }
-            }
             Gesture::Connect { wire, end, .. } => {
                 let source = wire.ends[1 - *end];
                 wire.ends[*end] = if shift {
@@ -691,9 +674,6 @@ impl Whiteboard {
             Gesture::Ink(stroke, _) => cx.emit(BoardEvent::Draw(stroke)),
             Gesture::Transform(id, _, s) if d.down != d.cursor && self.stroke(id) != Some(&s) => {
                 cx.emit(BoardEvent::Transform(id, s));
-            }
-            Gesture::Bend(id, _, wire) if d.down != d.cursor && self.drawing.wires.get(&id) != Some(&wire) => {
-                cx.emit(BoardEvent::Connect(Some(id), wire));
             }
             Gesture::Erase(gone) if !gone.is_empty() => cx.emit(BoardEvent::Remove(gone.into_iter().collect())),
             Gesture::Connect { key, wire, .. } => {

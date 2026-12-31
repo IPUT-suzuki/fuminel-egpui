@@ -129,7 +129,6 @@ impl Whiteboard {
         let mut paths = vec![];
         let mut handles = vec![];
         let mut ports = vec![];
-        let mut bends = vec![];
         let mut corners = vec![];
         let mut frames = vec![];
         let ink_frame = |c: &BoardCard| Line {
@@ -249,7 +248,6 @@ impl Whiteboard {
             }
         }
         let pending = match drag.map(|d| &d.mode) {
-            Some(Gesture::Bend(id, _, wire)) => Some((Some(*id), wire.clone())),
             Some(Gesture::Connect { key, wire, .. }) => Some((*key, wire.clone())),
             _ => self
                 .quick
@@ -287,9 +285,6 @@ impl Whiteboard {
             if let Some(by) = delta
                 && key.is_some_and(|id| self.movable(id))
             {
-                for p in &mut wire.manual_path {
-                    *p = offset(*p, by, 1.);
-                }
                 for end in &mut wire.ends {
                     if let Anchor::Free(p) = end {
                         *p = offset(*p, by, 1.);
@@ -302,9 +297,6 @@ impl Whiteboard {
             let width = f64::from(wire.style.width);
             if selected {
                 handles.extend([path[0], path[path.len() - 1]]);
-                if key.is_some() && key == self.single() && self.editing.is_none() {
-                    bends.extend(wire.grips(&path, view.zoom));
-                }
                 paths.push(Line {
                     path: path.clone(),
                     width: width + 5. / view.zoom,
@@ -433,25 +425,6 @@ impl Whiteboard {
                     }
                     for p in ports {
                         dot(w, center + view.screen(p), px(7.), theme.accent);
-                    }
-                    for (bend, at) in bends {
-                        let p = center + view.screen(at);
-                        match bend {
-                            Bend::Corner(_) => {
-                                dot(w, p, px(10.), theme.accent);
-                                dot(w, p, px(6.), theme.surface);
-                            }
-                            Bend::Segment(_, axis) => {
-                                let (x, y) = if axis == 0 { (3., 7.) } else { (7., 3.) };
-                                for (extra, color) in [(1.5, theme.accent), (0., theme.surface)] {
-                                    let d = point(px(x + extra), px(y + extra));
-                                    w.paint_quad(
-                                        fill(Bounds::new(p - d, size(d.x * 2., d.y * 2.)), color)
-                                            .corner_radii(px(3. + extra)),
-                                    );
-                                }
-                            }
-                        }
                     }
                     for p in corners {
                         dot(w, center + view.screen(p), px(12.), theme.accent);

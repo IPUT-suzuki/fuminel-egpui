@@ -220,54 +220,12 @@ impl Wire {
         let mut points = vec![a];
         match self.style.route {
             Route::Straight => {}
-            Route::Elbow if self.manual_path.len() >= 3 => {
-                return Some(elbow::reattach(&self.manual_path, a, b));
-            }
             Route::Elbow => {
-                // Curves leave a rotated edge along its normal. Elbows use the
-                // closest cardinal direction to keep every leg orthogonal.
-                let cardinal = |[x, y]: P| {
-                    if x.abs() > y.abs() {
-                        [x.signum(), 0.]
-                    } else {
-                        [0., y.signum()]
-                    }
-                };
-                let [na, nb] = [na, nb].map(cardinal);
-                let bend = |a: P, b: P, axis: usize, points: &mut Vec<P>| {
-                    let mut p = a;
-                    p[axis] = (a[axis] + b[axis]) / 2.;
-                    points.push(p);
-                    p[1 - axis] = b[1 - axis];
-                    points.push(p);
-                };
-                let axis = usize::from(na[0] == 0.);
-                let away = dot(delta, na) < 0. || dot(delta, nb) > 0.;
-                if away || na == nb {
-                    let c = offset(a, na, 24.);
-                    let d = offset(b, nb, 24.);
-                    points.push(c);
-                    if na == nb {
-                        let mut p = c;
-                        p[axis] = if na[axis] > 0. {
-                            c[axis].max(d[axis])
-                        } else {
-                            c[axis].min(d[axis])
-                        };
-                        points.push(p);
-                        p[1 - axis] = d[1 - axis];
-                        points.push(p);
-                    } else {
-                        bend(c, d, 1 - axis, &mut points);
-                    }
-                    points.push(d);
-                } else if dot(na, nb) == 0. {
-                    let mut p = a;
-                    p[axis] = b[axis];
-                    points.push(p);
-                } else {
-                    bend(a, b, axis, &mut points);
-                }
+                let cards = self.ends.map(|anchor| {
+                    let id = anchor.target()?;
+                    cards.iter().find(|card| card.id == id)
+                });
+                return Some(elbow::path([a, b], [na, nb], cards));
             }
             Route::Curve => {
                 let reach = distance(a, b) * 0.45;
@@ -283,9 +241,6 @@ impl Wire {
             }
         }
         points.push(b);
-        if self.style.route == Route::Elbow {
-            return Some(elbow::simplify(points));
-        }
         points.dedup();
         Some(points)
     }
@@ -307,7 +262,6 @@ mod tests {
         let mut wire = Wire {
             ends: [Anchor::Bound(1, None), Anchor::Free([200., 80.])],
             style: WireStyle::default(),
-            manual_path: vec![],
             label: "".into(),
             fraction: 0.5,
         };
@@ -332,7 +286,6 @@ mod tests {
                 route: Route::Elbow,
                 ..WireStyle::default()
             },
-            manual_path: vec![],
             label: "".into(),
             fraction: 0.5,
         };

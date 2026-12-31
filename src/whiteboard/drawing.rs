@@ -94,8 +94,6 @@ impl Default for WireStyle {
 pub struct Wire {
     /// Source and destination.
     pub ends: [Anchor; 2],
-    /// Last edited orthogonal route including both ends. Empty for automatic routing.
-    pub manual_path: Vec<BoardPoint>,
     /// Appearance of the line and both tips.
     pub style: WireStyle,
     /// Text displayed at the midpoint.
@@ -399,18 +397,10 @@ impl Whiteboard {
         }
         let wire = self.drawing.wires.get(&id)?;
         let path = wire.path(&self.cards)?;
-        if let Some(end) = [*path.first()?, *path.last()?]
-            .iter()
-            .position(|&point| distance(point, p) * zoom < 10.)
-        {
-            return Some(Grip::End(end));
-        }
-        wire.grips(&path, zoom)
+        [*path.first()?, *path.last()?]
             .into_iter()
-            .map(|(bend, at)| (bend, distance(at, p) * zoom))
-            .filter(|(_, gap)| *gap < 8.)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(bend, _)| Grip::Bend(bend))
+            .position(|point| distance(point, p) * zoom < 10.)
+            .map(Grip::End)
     }
     pub(super) fn handle(&self, p: BoardPoint) -> Option<Gesture> {
         let id = self.single()?;
@@ -421,7 +411,6 @@ impl Whiteboard {
                 wire: self.drawing.wires.get(&id)?.clone(),
                 end,
             }),
-            Grip::Bend(h) => Some(Gesture::Bend(id, h, self.drawing.wires.get(&id)?.clone())),
         }
     }
     /// Start a connector which follows the pointer until the next click or Escape.
@@ -438,14 +427,13 @@ impl Whiteboard {
     pub(super) fn new_wire(&self, source: Anchor, target: Anchor) -> Wire {
         Wire {
             ends: [source, target],
-            manual_path: vec![],
             style: self.wire_style,
             label: "".into(),
             fraction: 0.5,
         }
     }
 }
-pub(super) fn label_hit(w: &Wire, m: BoardPoint, p: BoardPoint, scale: f64) -> bool {
+fn label_hit(w: &Wire, m: BoardPoint, p: BoardPoint, scale: f64) -> bool {
     ((p[0] - m[0]) * scale).abs() < (w.label.chars().count() as f64 * 7. + 8.).min(140.)
         && ((p[1] - m[1]) * scale).abs() < 14.
 }

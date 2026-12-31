@@ -1,176 +1,181 @@
-//! A manually routed elbow stores the path at the last edit, including
-//! endpoints. The live anchors always win when resolving its ends.
-use super::*;
-use BoardPoint as P;
-use geometry::{along, distance, minus};
-use gpui::CursorStyle;
+//! Orthogonal routes are derived from the current endpoints, including while dragging.
+//! Only the two attached elements affect routing.
+use super::{BoardCard, BoardPoint as P};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Bend {
-    Corner(usize),
-    Segment(usize, usize),
+const CLEARANCE: f64 = 20.;
+
+#[derive(Clone, Copy)]
+struct Rect {
+    lo: P,
+    hi: P,
 }
 
-// The coordinate which must stay equal on an orthogonal segment.
-fn normal(a: P, b: P) -> usize {
-    usize::from(a[0] != b[0])
+impl Rect {
+    fn around(card: &BoardCard) -> Self {
+        let extent = card.outer_extent();
+        Self {
+            lo: std::array::from_fn(|i| card.center[i] - extent[i] * 0.5),
+            hi: std::array::from_fn(|i| card.center[i] + extent[i] * 0.5),
+        }
+    }
+
+    fn crosses(self, a: P, b: P) -> bool {
+        (0..2).all(|i| a[i].max(b[i]) > self.lo[i] && a[i].min(b[i]) < self.hi[i])
+    }
 }
 
-pub(super) fn simplify(points: Vec<P>) -> Vec<P> {
+// Exit a port in its normal direction, even when the port is on a rotated stroke.
+fn exit(mut point: P, normal: P, rect: Rect) -> P {
+    let axis = usize::from(normal[1].abs() > normal[0].abs());
+    point[axis] = if normal[axis] > 0. {
+        rect.hi[axis]
+    } else {
+        rect.lo[axis]
+    };
+    point
+}
+
+fn via(a: P, b: P, axis: usize, at: f64) -> [P; 2] {
+    let mut turns = [a, b];
+    for p in &mut turns {
+        p[axis] = at;
+    }
+    turns
+}
+
+fn merge(points: &[P]) -> Vec<P> {
     let mut path = Vec::<P>::with_capacity(points.len());
-    for p in points {
+    for &p in points {
         if path.last() == Some(&p) {
             continue;
         }
         if let [.., a, b] = path.as_slice()
-            && normal(*a, *b) == normal(*b, p)
+            && (0..2).any(|i| a[i] == b[i] && b[i] == p[i])
         {
             path.pop();
-            if path.last() == Some(&p) {
-                continue;
-            }
         }
-        path.push(p);
+        if path.last() != Some(&p) {
+            path.push(p);
+        }
     }
     path
 }
 
-pub(super) fn reattach(path: &[P], a: P, b: P) -> Vec<P> {
-    let last = path.len() - 1;
-    let start = normal(path[0], path[1]);
-    let end = normal(path[last], path[last - 1]);
-    let mut points = path.to_vec();
-    let by = minus(a, path[0]);
-    if distance(by, minus(b, path[last])) < 1e-7 {
-        for p in &mut points {
-            *p = offset(*p, by, 1.);
-        }
-    }
-    points[0] = a;
-    points[1][start] = a[start];
-    points[last] = b;
-    points[last - 1][end] = b[end];
-    simplify(points)
-}
-
-impl Wire {
-    pub(super) fn grips(&self, path: &[P], zoom: f64) -> Vec<(Bend, P)> {
-        if self.style.route != Route::Elbow || path.len() < 2 {
-            return vec![];
-        }
-        let label = (!self.label.is_empty()).then(|| along(path, self.fraction));
-        let free = |p| label.is_none_or(|m| !drawing::label_hit(self, m, p, zoom));
-        let mut grips = Vec::new();
-        for (i, &point) in path.iter().enumerate().take(path.len() - 1).skip(1) {
-            if free(point) {
-                grips.push((Bend::Corner(i), point));
-            }
-        }
-        for (i, s) in path.windows(2).enumerate() {
-            let [a, b] = [s[0], s[1]];
-            let length = distance(a, b) * zoom;
-            // Don't cover the endpoint controls or the label's own drag target.
-            for f in [0.5_f64, 0.25, 0.75] {
-                let point = offset(a, minus(b, a), f);
-                if length * f.min(1. - f) >= 16. && free(point) {
-                    grips.push((Bend::Segment(i, normal(a, b)), point));
-                    break;
-                }
-            }
-        }
-        grips
-    }
-}
-
-impl Bend {
-    pub(super) fn cursor(self) -> CursorStyle {
-        match self {
-            Self::Corner(_) => CursorStyle::OpenHand,
-            Self::Segment(_, 0) => CursorStyle::ResizeLeftRight,
-            Self::Segment(..) => CursorStyle::ResizeUpDown,
-        }
+pub(super) fn path(ends: [P; 2], normals: [P; 2], cards: [Option<&BoardCard>; 2]) -> Vec<P> {
+    let [a, b] = ends;
+    let major = usize::from((b[1] - a[1]).abs() > (b[0] - a[0]).abs());
+    if cards.iter().all(Option::is_none) {
+        let [c, d] = via(a, b, major, (a[major] + b[major]) * 0.5);
+        return merge(&[a, c, d, b]);
     }
 
-    pub(super) fn moved(self, path: &[P], delta: P, bound: [bool; 2]) -> Vec<P> {
-        let mut points = path.to_vec();
-        let last = path.len() - 1;
-        match self {
-            Self::Segment(i, axis) => {
-                points[i][axis] += delta[axis];
-                points[i + 1][axis] += delta[axis];
-            }
-            Self::Corner(i) => {
-                let p = offset(path[i], delta, 1.);
-                points[i] = p;
-                for j in [i - 1, i + 1] {
-                    let axis = normal(path[j], path[i]);
-                    points[j][axis] = p[axis];
-                }
+    let mut bounds = cards.map(|c| c.map(Rect::around));
+    // Narrow the clearance on facing sides if the cards are less than 40 units apart.
+    let mut middle: P = std::array::from_fn(|i| (a[i] + b[i]) * 0.5);
+    for (i, mid) in middle.iter_mut().enumerate() {
+        for rect in bounds.iter_mut().flatten() {
+            rect.lo[i] -= CLEARANCE;
+            rect.hi[i] += CLEARANCE;
+        }
+        if let [Some(left), Some(right)] = &mut bounds {
+            let (near, far) = if left.lo[i] < right.lo[i] {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            if far.lo[i] + 2. * CLEARANCE >= near.hi[i] {
+                *mid = (near.hi[i] + far.lo[i]) * 0.5;
+                near.hi[i] = near.hi[i].min(*mid);
+                far.lo[i] = far.lo[i].max(*mid);
             }
         }
-        // Leave the last part of a bound segment perpendicular to its
-        // card. Without this step the edited leg would run along the border.
-        for (i, j, fixed) in [(last, last - 1, bound[1]), (0, 1, bound[0])] {
-            let end = path[i];
-            if points[i] == end {
-                continue;
+    }
+    let [start, end] = std::array::from_fn(|i| bounds[i].map_or(ends[i], |rect| exit(ends[i], normals[i], rect)));
+
+    // Between two rectangles, try the middle lanes first, then the outer edges.
+    // A leg may follow a clearance boundary but must not cut through it.
+    let mut best = None;
+    let mut shortest = f64::INFINITY;
+    for axis in [major, 1 - major] {
+        let edges = bounds.iter().flatten().flat_map(|r| [r.lo[axis], r.hi[axis]]);
+        for at in std::iter::once(middle[axis]).chain(edges) {
+            let [c, d] = via(start, end, axis, at);
+            let length = (start[axis] - at).abs() + (end[axis] - at).abs() + (start[1 - axis] - end[1 - axis]).abs();
+            if length < shortest
+                && !bounds
+                    .iter()
+                    .flatten()
+                    .any(|r| r.crosses(start, c) || r.crosses(c, d) || r.crosses(d, end))
+            {
+                shortest = length;
+                best = Some([c, d]);
             }
-            if fixed {
-                let axis = 1 - normal(end, path[j]);
-                let mut turn = end;
-                let leg = path[j][axis] - end[axis];
-                turn[axis] += (leg * 0.25).clamp(-24., 24.);
-                points[i][axis] = turn[axis];
-                points.insert(if i == 0 { 0 } else { points.len() }, turn);
-            }
-            points.insert(if i == 0 { 0 } else { points.len() }, end);
         }
-        simplify(points)
+    }
+    if let Some([c, d]) = best {
+        merge(&[a, start, c, d, end, b])
+    } else {
+        // Overlapping cards can put an endpoint inside the other card.
+        merge(&[a, [a[0], b[1]], b])
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    const LINE: [P; 4] = [[0., 0.], [100., 0.], [100., 100.], [200., 100.]];
+    use crate::whiteboard::{Anchor, CardStyle, Route, Wire, WireStyle, geometry::bounds};
 
-    #[test]
-    fn move_middle_or_corner_without_detaching() {
-        let path = Bend::Segment(1, 0).moved(&LINE, [24., 12.], [false; 2]);
-        assert_eq!(path, [LINE[0], [124., 0.], [124., 100.], LINE[3]]);
-        let path = Bend::Corner(1).moved(&path, [-4., 30.], [false; 2]);
-        assert_eq!(path, [LINE[0], [0., 30.], [120., 30.], [120., 100.], LINE[3]]);
-        let path = Bend::Corner(2).moved(&path, [0., -30.], [false; 2]);
-        assert_eq!(path, [LINE[0], [120., 0.], [120., 100.], LINE[3]]);
+    fn elbow(ends: [Anchor; 2]) -> Wire {
+        Wire {
+            ends,
+            style: WireStyle {
+                route: Route::Elbow,
+                ..WireStyle::default()
+            },
+            label: "".into(),
+            fraction: 0.5,
+        }
     }
 
     #[test]
-    fn aligned_ends_can_gain_and_lose_bends() {
-        let line = [[10., 20.], [100., 20.]];
-        let path = Bend::Segment(0, 1).moved(&line, [20., 50.], [false; 2]);
-        assert_eq!(path, [line[0], [10., 70.], [100., 70.], line[1]]);
-        assert_eq!(Bend::Segment(1, 1).moved(&path, [0., -50.], [false; 2]), line);
-    }
-
-    #[test]
-    fn moving_a_segment_between_cards_keeps_the_port_directions() {
-        let path = Bend::Segment(0, 1).moved(&LINE[..2], [0., 40.], [true; 2]);
-        assert_eq!(path, [LINE[0], [24., 0.], [24., 40.], [76., 40.], [76., 0.], LINE[1]]);
-    }
-
-    #[test]
-    fn manual_path_follows_one_or_both_anchors() {
+    fn dragging_an_endpoint_recomputes_the_middle_leg() {
+        let mut line = elbow([Anchor::Free([0., 0.]), Anchor::Free([200., 100.])]);
         assert_eq!(
-            reattach(&LINE, [20., 30.], LINE[3]),
-            [[20., 30.], [100., 30.], LINE[2], LINE[3]]
+            line.path(&[]).unwrap(),
+            [[0., 0.], [100., 0.], [100., 100.], [200., 100.]]
         );
+        line.ends[1] = Anchor::Free([100., 200.]);
         assert_eq!(
-            reattach(&LINE, [20., 30.], [220., 130.]),
-            LINE.map(|p| offset(p, [20., 30.], 1.))
+            line.path(&[]).unwrap(),
+            [[0., 0.], [0., 100.], [100., 100.], [100., 200.]]
         );
+        line.ends[1] = Anchor::Free([100., 0.]);
+        assert_eq!(line.path(&[]).unwrap(), [[0., 0.], [100., 0.]]);
+        line.ends[1] = line.ends[0];
+        assert_eq!(line.path(&[]).unwrap(), [[0., 0.]]);
+    }
+
+    #[test]
+    fn follows_moving_cards_and_routes_around_outward_ports() {
+        let mut cards = [
+            bounds(1, CardStyle::Box, &[[0., 0.], [100., 100.]], 0.),
+            bounds(2, CardStyle::Box, &[[200., 0.], [300., 100.]], 0.),
+        ];
+        let mut line = elbow([Anchor::Bound(1, Some([0.5, 0.])), Anchor::Bound(2, Some([1., 0.5]))]);
         assert_eq!(
-            reattach(&LINE[..3], [20., 30.], [80., 70.]),
-            [[20., 30.], [80., 30.], [80., 70.]]
+            line.path(&cards).unwrap(),
+            [[50., 0.], [50., -20.], [320., -20.], [320., 50.], [300., 50.]]
+        );
+        line.ends[1] = Anchor::Bound(2, None);
+        assert_eq!(
+            line.path(&cards).unwrap(),
+            [[50., 0.], [50., -20.], [150., -20.], [150., 50.], [200., 50.]]
+        );
+        line.ends[0] = Anchor::Bound(1, None);
+        assert_eq!(line.path(&cards).unwrap(), [[100., 50.], [200., 50.]]);
+        cards[1].center = [170., 80.];
+        assert_eq!(
+            line.path(&cards).unwrap(),
+            [[100., 50.], [110., 50.], [110., 80.], [120., 80.]]
         );
     }
 }

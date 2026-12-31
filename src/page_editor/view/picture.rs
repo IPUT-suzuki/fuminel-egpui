@@ -75,7 +75,7 @@ impl PageEditor {
             }
             if let Some(area) = crop {
                 let key = key.clone();
-                tools = tools.child(
+                tools = tools.occlude().child(
                     IconButton::new(
                         ("crop-image", block),
                         Icon::new(IconName::Scissors),
@@ -90,6 +90,7 @@ impl PageEditor {
             for left in [true, false] {
                 let key = key.clone();
                 let grip = div()
+                    .occlude()
                     .id((if left { "picture-left" } else { "picture-right" }, block))
                     .absolute()
                     .top_0()

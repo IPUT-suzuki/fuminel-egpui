@@ -156,7 +156,10 @@ impl PageEditor {
         {
             return;
         }
-        if plain && self.on_slash_key(key, window, cx) {
+        if (plain || (plain_or_shift && key == "tab" && self.page.commands))
+            && self.on_slash_key(if key == "tab" && shift { "up" } else { key }, window, cx)
+        {
+            window.prevent_default();
             cx.stop_propagation();
             return;
         }
@@ -187,7 +190,24 @@ impl PageEditor {
         if self.read_only && edits {
             return;
         }
+        let block_shortcut = self.page.commands
+            && !self.read_only
+            && (modifiers.control || modifiers.platform)
+            && (shift || modifiers.alt);
         match key {
+            "up" | "down" if block_shortcut => {
+                self.change(cx, |page| {
+                    let rows = page.rows_with(page.head().block);
+                    let up = key == "up";
+                    let next = if up { rows.start.checked_sub(1) } else { Some(rows.end) };
+                    if let Some(other) = next.and_then(|at| page.blocks().get(at))
+                        && page.blocks()[rows.clone()].iter().all(|b| b.column == other.column)
+                    {
+                        let to = if up { rows.start - 1 } else { rows.end + 1 };
+                        page.move_rows(rows, to);
+                    }
+                });
+            }
             "z" if secondary && shift => self.redo(cx),
             "z" if secondary => self.undo(cx),
             "y" if secondary && !mac && !shift => self.redo(cx),
@@ -460,7 +480,8 @@ impl PageEditor {
         }
         let x = at.x - frame.left;
         let edge = (frame.width * 0.18).min(px(95.));
-        if item.column.is_none()
+        if !self.page.commands
+            && item.column.is_none()
             && self.frame.as_ref()?.width >= super::grid::PAIR_MIN
             && at.y > rect.top() + px(3.)
             && at.y < rect.bottom() - px(3.)

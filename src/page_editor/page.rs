@@ -132,6 +132,7 @@ struct Marked {
 
 pub(super) struct Page {
     pub(super) live: bool,
+    pub(super) commands: bool,
     pub(super) slot_percent: Option<fn(&str) -> Option<u8>>,
     pub(super) image_sizes: &'static [super::ImageSize],
     /// Never empty.
@@ -153,6 +154,7 @@ impl Page {
     pub fn new() -> Self {
         Self {
             live: false,
+            commands: false,
             image_sizes: &[],
             slot_percent: None,
             blocks: vec![Block::default()],
@@ -652,8 +654,23 @@ impl Page {
         true
     }
 
+    pub(super) fn enter_body(&mut self, suffix: Option<&str>) {
+        if suffix.is_none()
+            && let Some(at) = self.blocks.iter().position(|b| b.kind.is_plain())
+        {
+            self.select(Pos::text(at, 0), false);
+            return;
+        }
+        self.edit(
+            0..0,
+            vec![Block::text(suffix.unwrap_or_default())],
+            Pos::text(0, 0).into(),
+            false,
+        );
+    }
+
     /// Puts a row after `block`, with the cursor in it.
-    fn insert_after(&mut self, block: usize, mut row: Block) {
+    pub(super) fn insert_after(&mut self, block: usize, mut row: Block) {
         row.column = self.blocks[block].column;
         let after = Pos {
             block: block + 1,
@@ -670,7 +687,7 @@ impl Page {
             offset: at.offset + line.text.len(),
             ..at
         };
-        let live = self.live && at.field == Field::Text;
+        let live = (self.live || self.commands) && at.field == Field::Text;
         self.edit_row(at.block, after.into(), join, |row| {
             if live && row.line.marks.iter().any(|(r, _)| r.end == at.offset) {
                 // After a closing Markdown delimiter the next character is plain.
@@ -826,7 +843,7 @@ impl Page {
         }
         let row = &self.blocks[head.block];
         let Some((kind, mark)) = markdown::typed_mark(row, &written) else {
-            if self.live
+            if (self.live || self.commands)
                 && written.end == head.offset
                 && row
                     .line
@@ -859,7 +876,7 @@ impl Page {
             }
             row.kind = kind;
         });
-        if self.live {
+        if self.live || self.commands {
             self.inline_marks(after);
         }
     }
@@ -903,7 +920,11 @@ impl Page {
 
     pub(super) fn finish_style(&mut self) -> bool {
         let head = self.head();
-        if !self.live || !self.selection.is_empty() || head.field != Field::Text || self.is_composing() {
+        if !(self.live || self.commands)
+            || !self.selection.is_empty()
+            || head.field != Field::Text
+            || self.is_composing()
+        {
             return false;
         }
         let line = self.head_text();

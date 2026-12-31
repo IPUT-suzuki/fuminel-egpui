@@ -118,7 +118,10 @@ impl PageEditor {
                     * match level {
                         0 | 1 => 1.75,
                         2 => 1.4,
-                        _ => 1.15,
+                        3 => 1.15,
+                        4 => 1.05,
+                        5 => 1.,
+                        _ => 0.93,
                     };
                 look.line_height = (look.size * 1.4).round();
                 look.bold = true;
@@ -216,7 +219,13 @@ impl PageEditor {
                 }
             } else if matches!(row.kind, BlockKind::Heading(_)) && row.hint.is_empty() && !self.read_only {
                 super::PageWords::get(cx).heading.to_string()
-            } else if empty_page {
+            } else if empty_page
+                || (self.page.commands
+                    && self.shows_selection
+                    && self.page.head().block == block
+                    && row.kind == BlockKind::Text
+                    && row.hint.is_empty())
+            {
                 self.placeholder.replace(['\n', '\r'], " ")
             } else if field == Field::Text {
                 row.hint.replace(['\n', '\r'], " ")

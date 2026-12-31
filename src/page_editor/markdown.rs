@@ -13,7 +13,7 @@ pub(super) fn write(blocks: &[Block]) -> String {
         let indent = "  ".repeat(if block.kind.is_list() { block.depth.into() } else { 0 });
         match &block.kind {
             BlockKind::Text => line,
-            BlockKind::Heading(level) => format!("{} {line}", "#".repeat((*level).clamp(1, 3).into())),
+            BlockKind::Heading(level) => format!("{} {line}", "#".repeat((*level).clamp(1, 6).into())),
             BlockKind::Bullet => format!("{indent}- {line}"),
             BlockKind::Numbered => format!("{indent}{number}. {line}"),
             BlockKind::Todo(done) => format!("{indent}- [{}] {line}", if *done { "x" } else { " " }),
@@ -239,6 +239,9 @@ fn mark(text: &str) -> Option<(BlockKind, usize)> {
         ("# ", BlockKind::Heading(1)),
         ("## ", BlockKind::Heading(2)),
         ("### ", BlockKind::Heading(3)),
+        ("#### ", BlockKind::Heading(4)),
+        ("##### ", BlockKind::Heading(5)),
+        ("###### ", BlockKind::Heading(6)),
         ("- ", BlockKind::Bullet),
         ("* ", BlockKind::Bullet),
         ("> ", BlockKind::Quote),
@@ -259,7 +262,7 @@ fn mark(text: &str) -> Option<(BlockKind, usize)> {
 /// Live headings keep the prefix in the editable text, so it participates in selection, IME and undo.
 pub(super) fn expose_heading(row: &mut Block) -> usize {
     let BlockKind::Heading(level) = row.kind else { return 0 };
-    let prefix = Line::from(format!("{} ", "#".repeat(level.clamp(1, 3).into())));
+    let prefix = Line::from(format!("{} ", "#".repeat(level.clamp(1, 6).into())));
     row.line.replace(0..0, &prefix);
     row.kind = BlockKind::Text;
     prefix.text.len()

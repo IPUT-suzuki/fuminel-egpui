@@ -18,12 +18,20 @@ pub struct MarkdownLabels {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Command {
+    Text,
     Headings,
     Lists,
     Styles,
     H1,
     H2,
     H3,
+    MoreHeadings,
+    H4,
+    H5,
+    H6,
+    PickImage,
+    Duplicate,
+    Delete,
     Bullet,
     Number,
     Check,
@@ -52,6 +60,7 @@ impl Command {
     fn children(self, sizes: &'static [ImageSize]) -> impl Iterator<Item = Self> {
         let actions: &[Self] = match self {
             Headings => &[H1, H2, H3],
+            MoreHeadings => &[H4, H5, H6],
             Lists => &[Bullet, Number, Check],
             Styles => &[Bold, Strike],
             _ => &[],
@@ -63,11 +72,26 @@ impl Command {
     fn row(self, w: &PageWords, labels: &MarkdownLabels) -> (SharedString, IconName, SharedString) {
         use IconName as I;
         let (label, icon, hint) = match self {
+            Text => (&w.text, I::Type, ""),
             Headings => (&w.heading, I::Heading1, ""),
             Lists => (&labels.list, I::List, ""),
             Styles => (&labels.style, I::Type, ""),
             H1 => (&w.heading_1, I::Heading1, "#"),
             H2 => (&w.heading_2, I::Heading2, "##"),
+            H4 | H5 | H6 => {
+                let n = if self == H4 {
+                    4
+                } else if self == H5 {
+                    5
+                } else {
+                    6
+                };
+                return (format!("{} {n}", w.heading).into(), I::Type, "#".repeat(n).into());
+            }
+            MoreHeadings => (&w.other_headings, I::Type, ""),
+            PickImage => (&w.image, I::Image, ""),
+            Duplicate => (&w.duplicate, I::Copy, ""),
+            Delete => (&w.delete, I::Trash2, ""),
             H3 => (&w.heading_3, I::Heading3, "###"),
             Bullet => (&w.bullet, I::List, "-"),
             Number => (&w.numbered, I::ListOrdered, "1."),
@@ -95,6 +119,97 @@ impl PageEditor {
         self
     }
 
+    /// Convert typed Markdown into blocks, with a searchable command list and drag handles.
+    pub fn block_commands(mut self, labels: MarkdownLabels) -> Self {
+        self.markdown = Some(labels);
+        self.page.commands = true;
+        self
+    }
+
+    /// Omit commands that require the host to open a file or link chooser.
+    pub fn local_commands_only(mut self) -> Self {
+        self.local_only = true;
+        self
+    }
+
+    fn commands(&self, cx: &gpui::App) -> Vec<Command> {
+        if !self.page.commands {
+            return ROOT.to_vec();
+        }
+        let (Some(s), Some(labels)) = (&self.slash, &self.markdown) else {
+            return vec![];
+        };
+        let text = self.page.text_of(s.block, super::super::Field::Text);
+        let query = text[s.start..self.page.head().offset]
+            .chars()
+            .skip(1)
+            .collect::<String>()
+            .to_lowercase();
+        let words = PageWords::get(cx);
+        let mut list = vec![
+            Text,
+            H1,
+            H2,
+            H3,
+            MoreHeadings,
+            Bullet,
+            Number,
+            Check,
+            Quote,
+            Divider,
+            Table,
+            PickImage,
+            Link,
+            Bold,
+            Strike,
+            Duplicate,
+            Delete,
+            Image,
+        ];
+        if self.local_only {
+            list.retain(|item| !matches!(item, Image | PickImage | Link));
+        }
+        if query.is_empty() {
+            return list;
+        }
+        list.into_iter()
+            .filter(|action| *action != MoreHeadings)
+            .chain([H4, H5, H6])
+            .filter(|&c| {
+                let aliases = match c {
+                    Text => "text paragraph",
+                    H1 => "heading1 h1",
+                    H2 => "heading2 h2",
+                    H3 => "heading3 h3",
+                    H4 => "heading4 h4",
+                    H5 => "heading5 h5",
+                    H6 => "heading6 h6",
+                    Bullet => "bulleted list",
+                    Number => "numbered list",
+                    Check => "todo checkbox",
+                    Quote => "quote",
+                    Divider => "divider",
+                    Table => "table",
+                    PickImage => "image picture",
+                    Image => "frame",
+                    Link => "link",
+                    Bold => "bold",
+                    Strike => "strikethrough",
+                    Duplicate => "duplicate",
+                    Delete => "delete",
+                    _ => "",
+                };
+                let name = if c == Image {
+                    words.image_frame.clone()
+                } else {
+                    c.row(&words, labels).0
+                };
+                name.to_lowercase().replace(' ', "").contains(&query)
+                    || aliases.split_whitespace().any(|word| word.starts_with(&query))
+            })
+            .collect()
+    }
+
     /// Apply the chosen link to a selection or insert its name at the cursor.
     pub fn insert_link(&mut self, target: &str, label: &str, cx: &mut Context<Self>) {
         self.linking = false;
@@ -117,18 +232,27 @@ impl PageEditor {
     }
 
     pub(super) fn live_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        if self.slash.is_none() {
+            return false;
+        }
+        let entries = self.commands(cx);
         let sizes = self.menu_frames();
         let Some(slash) = &mut self.slash else { return false };
         slash.linger = None;
-        let root = ROOT[slash.current];
+        if entries.is_empty() {
+            self.slash = None;
+            return false;
+        }
+        slash.current = slash.current.min(entries.len() - 1);
+        let root = entries[slash.current];
         let mut children = root.children(sizes);
         match key {
-            "up" | "down" => {
+            "up" | "down" | "tab" => {
                 let (index, count) = match &mut slash.child {
                     Some(child) => (child, children.count()),
-                    None => (&mut slash.current, ROOT.len()),
+                    None => (&mut slash.current, entries.len()),
                 };
-                *index = (*index + if key == "down" { 1 } else { count - 1 }) % count;
+                *index = (*index + if key != "up" { 1 } else { count - 1 }) % count;
                 slash.scroll.scroll_to_item(slash.current);
             }
             "right" if children.next().is_some() => slash.child = Some(0),
@@ -148,13 +272,14 @@ impl PageEditor {
         if self.is_composing() {
             return;
         }
+        let entries = self.commands(cx);
         let sizes = self.menu_frames();
         let Some(slash) = &mut self.slash else { return };
         slash.linger = None;
         if action == Back || action.children(sizes).next().is_some() {
             if action == Back {
                 slash.child = None;
-            } else if let Some(index) = ROOT.iter().position(|item| *item == action) {
+            } else if let Some(index) = entries.iter().position(|item| *item == action) {
                 slash.current = index;
                 slash.child = Some(0);
             }
@@ -167,9 +292,16 @@ impl PageEditor {
         self.change(cx, |page| {
             page.take_back(written);
             let kind = match action {
+                Text => BlockKind::Text,
                 H1 => BlockKind::Heading(1),
                 H2 => BlockKind::Heading(2),
                 H3 => BlockKind::Heading(3),
+                H4 => BlockKind::Heading(4),
+                H5 => BlockKind::Heading(5),
+                H6 => BlockKind::Heading(6),
+                MoreHeadings | PickImage => return,
+                Duplicate => return page.duplicate(block..block + 1),
+                Delete => return page.delete_rows(block..block + 1),
                 Bullet => BlockKind::Bullet,
                 Number => BlockKind::Numbered,
                 Check => BlockKind::Todo(false),
@@ -193,6 +325,10 @@ impl PageEditor {
                 }
             }
         });
+        if action == PickImage {
+            let request = self.reserve_image(block, None);
+            cx.emit(PageEditorEvent::FillImage(request));
+        }
         if action == Link {
             self.linking = true;
             cx.emit(PageEditorEvent::PickLink);
@@ -210,13 +346,17 @@ impl PageEditor {
             return None;
         }
         let (at, line) = self.below(Pos::text(slash.block, slash.start))?;
+        let entries = self.commands(cx);
+        if entries.is_empty() {
+            return None;
+        }
         let viewport = window.viewport_size();
         let below = viewport.height - at.y - MARGIN - px(4.);
         let above = at.y - line - MARGIN - px(4.);
-        let flip = below < menu_height(ROOT.len()) && above > below;
+        let flip = below < menu_height(entries.len()) && above > below;
         let available = if flip { above } else { below };
         let width = px(174.).min(viewport.width - MARGIN * 2.);
-        let narrow = viewport.width < width * 2. + MARGIN * 2. || available < menu_height(ROOT.len());
+        let narrow = viewport.width < width * 2. + MARGIN * 2. || available < menu_height(entries.len().min(8));
         let opens_left = !narrow && at.x + width * 2. + MARGIN > viewport.width && at.x > width;
         let left = if narrow {
             at.x
@@ -228,11 +368,14 @@ impl PageEditor {
         let theme = cx.theme().clone();
         let words = PageWords::get(cx);
         let child = slash.child;
-        let root = slash.current;
+        let root = slash.current.min(entries.len() - 1);
         let sizes = self.menu_frames();
-        let children: Vec<_> = ROOT[root].children(sizes).collect();
+        let children: Vec<_> = entries[root].children(sizes).collect();
         let row = |action: Command, index: usize, sub: bool| {
-            let (label, icon, hint) = action.row(&words, labels);
+            let (mut label, icon, hint) = action.row(&words, labels);
+            if action == Image && self.page.commands {
+                label = words.image_frame.clone();
+            }
             let current = if sub { child == Some(index) } else { root == index };
             let group = action.children(sizes).next().is_some();
             PopupMenuItem::new(label)
@@ -283,7 +426,7 @@ impl PageEditor {
                 )
         };
         let panel = |sub: bool| {
-            let commands = if sub { children.as_slice() } else { ROOT };
+            let commands = if sub { children.as_slice() } else { entries.as_slice() };
             card(&theme).w(width).flex_none().child(
                 div()
                     .id(if sub { "children" } else { "commands" })
@@ -292,7 +435,7 @@ impl PageEditor {
                     .when(!sub, |list| list.track_scroll(&slash.scroll))
                     .flex()
                     .flex_col()
-                    .when(sub && narrow, |list| list.child(row(Back, ROOT.len(), true)))
+                    .when(sub && narrow, |list| list.child(row(Back, entries.len(), true)))
                     .children(commands.iter().enumerate().map(|(i, c)| row(*c, i, sub))),
             )
         };

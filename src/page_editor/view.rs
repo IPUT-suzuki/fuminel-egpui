@@ -14,7 +14,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::popup_menu::{PopupMenu, PopupMenuItem, card};
-use crate::text_input::{TextMenuAction, text_menu};
+use crate::text_input::{InputFrame, TextMenuAction, text_menu};
 use crate::theme::ActiveTheme;
 
 use super::content::{BlockKind, Field, LineColor, LineStyle, numbers};
@@ -150,10 +150,20 @@ impl PageEditor {
 
     /// The room above and below a row that is of the page. The rows at its ends have it: that of the list would not scroll.
     pub(super) fn padding_of(&self, block: usize) -> (Pixels, Pixels) {
-        let (top, bottom) = self.padding;
+        let (top, bottom) = if self.embedded {
+            (px(12.), px(12.))
+        } else {
+            self.padding
+        };
         let last = self.grid.blocks(block).end == self.page.blocks().len();
         (
-            if block == 0 { top } else { px(0.) },
+            if block == 0 && !self.embedded && self.title.is_some() {
+                top + px(56.)
+            } else if block == 0 {
+                top
+            } else {
+                px(0.)
+            },
             if last { bottom } else { px(0.) },
         )
     }
@@ -162,6 +172,25 @@ impl PageEditor {
         let blocks = self.grid.blocks(index);
         let (top, bottom) = self.padding_of(index);
         let mut row = div().w_full().pt(top).pb(bottom).flex().justify_center();
+        if index == 0
+            && !self.embedded
+            && let Some(title) = &self.title
+        {
+            let width = self.frame.as_ref().map_or(px(0.), |frame| frame.width);
+            let header = div()
+                .absolute()
+                .top((top - px(64.)).max(px(0.)))
+                .w(width)
+                .h(px(48.))
+                .flex()
+                .items_center()
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .input_frame(title, cx)
+                .on_key_down(|_, _, cx| cx.stop_propagation())
+                .child(title.clone());
+            row = row.relative().child(header);
+        }
         if let Some(pair) = self.pair(index) {
             let width = self.frame.as_ref().map_or(px(0.), |frame| frame.width);
             let left = pair.width(width);
@@ -543,8 +572,10 @@ impl PageEditor {
             )
         };
         let measure = cx.weak_entity();
-        let tools = self.markdown.is_none() || matches!(row.kind, BlockKind::Table { .. });
-        let show = active || self.grip.as_ref().is_some_and(|g| g.rows.contains(&block));
+        let tools = self.page.commands && !self.embedded
+            || self.markdown.is_none()
+            || matches!(row.kind, BlockKind::Table { .. });
+        let show = (active && !self.page.commands) || self.grip.as_ref().is_some_and(|g| g.rows.contains(&block));
         div()
             .group("page-row")
             .relative()
@@ -585,9 +616,7 @@ impl PageEditor {
                         .when(!show, |box_| {
                             box_.opacity(0.).group_hover("page-row", |box_| box_.opacity(1.))
                         })
-                        .when(!tile && self.markdown.is_none(), |tools| {
-                            tools.child(self.render_add(block, cx))
-                        })
+                        .when(!tile, |tools| tools.child(self.render_add(block, cx)))
                         .child(self.render_grip(block, cx)),
                 )
             })
@@ -763,10 +792,15 @@ impl PageEditor {
                         return;
                     }
                     this.focus(window, cx);
-                    this.act(cx, |page| {
-                        page.select(super::page::Pos::start_of(page.blocks(), block), false)
-                    });
-                    this.menu = Some((event.position, Menu::Add { block, expanded: false }));
+                    if this.page.commands {
+                        this.slash = None;
+                        this.change(cx, |page| page.insert_after(block, super::Block::default()));
+                    } else {
+                        this.act(cx, |page| {
+                            page.select(super::page::Pos::start_of(page.blocks(), block), false)
+                        });
+                        this.menu = Some((event.position, Menu::Add { block, expanded: false }));
+                    }
                     cx.notify();
                 }),
             )
@@ -917,7 +951,8 @@ impl PageEditor {
             let label = match self.blocks()[block].kind {
                 BlockKind::Heading(1) => words.heading_1,
                 BlockKind::Heading(2) => words.heading_2,
-                BlockKind::Heading(_) => words.heading_3,
+                BlockKind::Heading(3) => words.heading_3,
+                BlockKind::Heading(n) => format!("{} {n}", words.heading).into(),
                 _ => words.heading,
             };
             div()
@@ -1026,7 +1061,7 @@ impl PageEditor {
             // Keep explicit shortcuts such as /h2 without showing every size for /heading.
             if choices.is_empty() {
                 choices.extend(
-                    text_styles(&PageWords::get(cx))
+                    text_styles(&PageWords::get(cx), self.page.commands)
                         .into_iter()
                         .filter(|choice| choice.is_found_by(query)),
                 );
@@ -1186,7 +1221,11 @@ impl PageEditor {
                 Some(text_menu(*position, Vec::new(), enabled, on_select, on_close, cx))
             }
             Menu::TextStyle(block) => {
-                let items = self.kind_items(*block..*block + 1, text_styles(&PageWords::get(cx)), cx);
+                let items = self.kind_items(
+                    *block..*block + 1,
+                    text_styles(&PageWords::get(cx), self.page.commands),
+                    cx,
+                );
                 Some(
                     PopupMenu::new("text-style", *position)
                         .items(items)
@@ -1254,7 +1293,8 @@ impl PageEditor {
             })
         };
         let mut menu = PopupMenu::new("page-rows", position);
-        if blocks.len() == 1
+        if self.markdown.is_none()
+            && blocks.len() == 1
             && blocks[0].column.is_none()
             && matches!(blocks[0].kind, BlockKind::Property { .. } | BlockKind::Image { .. })
         {
@@ -1285,7 +1325,7 @@ impl PageEditor {
             None
         };
         if blocks.iter().any(|block| block.kind.flows()) {
-            let styles = text_styles(&words).into_iter().chain(
+            let styles = text_styles(&words, self.page.commands).into_iter().chain(
                 choices(&words, false, true)
                     .into_iter()
                     .filter(|choice| !matches!(choice.action, Some(Insert::Block(BlockKind::Heading(_))))),

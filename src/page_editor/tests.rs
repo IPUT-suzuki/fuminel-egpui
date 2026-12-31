@@ -955,3 +955,30 @@ fn a_section_from_another_view_uses_one_undo_step(cx: &mut TestAppContext) {
         assert_eq!(editor.blocks(), &[Block::text("First")]);
     });
 }
+
+#[test]
+fn a_move_and_its_inverse_keep_row_order() {
+    let mut page = Page::new();
+    page.set_blocks(["A", "B", "C", "D"].map(Block::text).to_vec());
+    page.move_rows(1..2, 4);
+    assert_eq!(page.blocks()[3].line.text, "B");
+    page.undo();
+    assert_eq!(page.blocks()[1].line.text, "B");
+    page.redo();
+    page.drop_rows(3..4, grid::Landing::Before(1));
+    assert_eq!(page.blocks()[1].line.text, "B");
+}
+
+#[test]
+fn title_and_add_button_preserve_following_blocks_and_empty_lines() {
+    let mut page = Page::new();
+    page.set_blocks(vec![Block::text("abc")]);
+    page.enter_body(Some("弟"));
+    assert_eq!(page.head(), page::Pos::text(0, 0));
+    page.insert_after(0, Block::default());
+    page.insert_after(1, Block::default());
+    assert_eq!(page.head(), page::Pos::text(2, 0));
+    page.enter_body(None);
+    assert_eq!(page.head(), page::Pos::text(0, 0));
+    assert_eq!(page.blocks(), &["弟", "", "", "abc"].map(Block::text));
+}

@@ -16,6 +16,8 @@ pub struct PageWords {
     pub heading: SharedString,
     pub heading_1: SharedString,
     pub heading_2: SharedString,
+    pub other_headings: SharedString,
+    pub image_frame: SharedString,
     pub heading_3: SharedString,
     pub bullet: SharedString,
     pub numbered: SharedString,
@@ -64,6 +66,8 @@ impl Default for PageWords {
             heading_1: "Heading 1".into(),
             heading_2: "Heading 2".into(),
             heading_3: "Heading 3".into(),
+            other_headings: "Other headings".into(),
+            image_frame: "Image frame".into(),
             bullet: "Bulleted list".into(),
             numbered: "Numbered list".into(),
             todo: "To-do".into(),
@@ -140,8 +144,8 @@ fn choice(label: &SharedString, icon: IconName, kind: BlockKind, aliases: &'stat
 }
 
 /// Size is chosen when styling a row, not when adding it.
-pub(super) fn text_styles(words: &PageWords) -> [Choice; 4] {
-    [
+pub(super) fn text_styles(words: &PageWords, all_levels: bool) -> Vec<Choice> {
+    let mut items = vec![
         choice(&words.text, IconName::Type, BlockKind::Text, "text 文章 ぶんしょう"),
         choice(
             &words.heading_1,
@@ -161,7 +165,18 @@ pub(super) fn text_styles(words: &PageWords) -> [Choice; 4] {
             BlockKind::Heading(3),
             "heading3 h3 見出し3 みだし3",
         ),
-    ]
+    ];
+    if all_levels {
+        for n in 4..=6 {
+            items.push(choice(
+                &format!("{} {n}", words.heading).into(),
+                IconName::Type,
+                BlockKind::Heading(n),
+                "",
+            ));
+        }
+    }
+    items
 }
 
 /// The kinds of rows, in the order they are offered in.

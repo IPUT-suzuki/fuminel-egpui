@@ -64,6 +64,8 @@
 //!   and it is one of them, it is of them all.
 //! - Over what is selected is a band with its looks. ⌘B (Ctrl+B elsewhere) is bold: an app that has
 //!   another use for it leaves it to the editor while [`PageEditor::has_selection`].
+//! - [`PageEditor::block_commands`] offers a filterable menu, six heading levels and a button to insert
+//!   a paragraph under a row. [`PageEditor::document_title`] places the owner's title above the first row.
 //! - [`PageEditor::live_markdown`] groups slash commands, lets the active heading prefix be edited inline, and turns
 //!   completed bold, strikethrough and link syntax into marks as you type. A `[[name]]` link opens `wiki:name`.
 //! - Bold text and the headings are the same font painted twice, a little apart: they look alike in every script, and
@@ -194,6 +196,7 @@ enum Menu {
 
 /// The list of what can be put in, opened by the slash at `start` of the row `block`.
 struct Slash {
+    query_len: usize,
     block: usize,
     start: usize,
     current: usize,
@@ -209,6 +212,9 @@ pub struct PageEditor {
     page: Page,
     read_only: bool,
     markdown: Option<MarkdownLabels>,
+    local_only: bool,
+    embedded: bool,
+    title: Option<gpui::Entity<crate::TextInput>>,
     /// Parsed rows for clients of the live editor. Only changed rows need parsing.
     live_blocks: Vec<Block>,
     hint_editing: bool,
@@ -315,6 +321,9 @@ impl PageEditor {
             page: Page::new(),
             read_only: false,
             markdown: None,
+            local_only: false,
+            embedded: false,
+            title: None,
             live_blocks: Vec::new(),
             hint_editing: false,
             placeholder: SharedString::default(),
@@ -455,6 +464,12 @@ impl PageEditor {
         self
     }
 
+    /// Scroll an editable title with the first block. The host owns the field and handles its events.
+    pub fn document_title(mut self, title: &gpui::Entity<crate::TextInput>) -> Self {
+        self.title = Some(title.clone());
+        self
+    }
+
     /// The rows. There is always one, and what the IME composes is in them.
     pub fn blocks(&self) -> &[Block] {
         if self.page.live {
@@ -592,11 +607,32 @@ impl PageEditor {
         self.menu.is_some() || self.focus.is_focused(window)
     }
 
+    /// Start an edit at a window point in the rendered document.
+    pub fn focus_at(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus(window, cx);
+        if let Some((pos, row)) = self.place_at(at) {
+            self.act(cx, |p| p.select(pos, false));
+            self.visual_row = row;
+        }
+    }
+
     /// Move the caret to a row and scroll it into view, for instance when following a card back to the page.
     pub fn reveal_block(&mut self, index: usize, cx: &mut Context<Self>) {
         if !self.is_composing() && index < self.page.blocks().len() {
             self.act(cx, |page| page.select(page::Pos::end_of(page.blocks(), index), false));
         }
+    }
+
+    /// Enter splits a title at the cursor. ArrowDown moves into the first paragraph.
+    pub fn enter_body(&mut self, suffix: Option<&str>, cx: &mut Context<Self>) {
+        self.change(cx, |page| page.enter_body(suffix));
+    }
+
+    /// Hide the document header while editing the note in a canvas.
+    pub fn set_embedded(&mut self, embedded: bool, cx: &mut Context<Self>) {
+        self.embedded = embedded;
+        self.frame = None;
+        cx.notify();
     }
 
     /// Add a section at the end, independently of the current cursor. Undo removes the entire insertion.
@@ -777,7 +813,7 @@ impl PageEditor {
         let mut written = 0..0;
         self.act(cx, |page| written = write(page));
         let head = self.page.head();
-        if self.markdown.is_some() && self.slash.is_some() && !self.page.is_composing() && !written.is_empty() {
+        if self.page.live && self.slash.is_some() && !self.page.is_composing() && !written.is_empty() {
             self.slash = None;
         }
         if self.slash.is_some() || head.field != Field::Text {
@@ -786,7 +822,12 @@ impl PageEditor {
         let before = &self.page.text_of(head.block, Field::Text)[..head.offset];
         let (start, current) = if let Some(prefix) = before.strip_suffix(is_slash) {
             (prefix.len(), 0)
-        } else if self.markdown.is_some()
+        } else if self.page.commands
+            && let Some(start) = before.rfind(is_slash)
+            && !before[start..].contains(char::is_whitespace)
+        {
+            (start, 0)
+        } else if self.page.live
             && !self.page.is_composing()
             && !written.is_empty()
             && let Some(prefix) = before.strip_suffix(PageWords::get(cx).image.as_ref())
@@ -806,6 +847,7 @@ impl PageEditor {
             && !in_word
         {
             self.slash = Some(Slash {
+                query_len: head.offset - start,
                 block: head.block,
                 start,
                 current,
@@ -830,6 +872,15 @@ impl PageEditor {
                 .is_some_and(|written| written.starts_with(is_slash) && !written.contains(char::is_whitespace));
         if !after {
             self.slash = None;
+        } else if self.page.commands
+            && let Some(slash) = &mut self.slash
+            && slash.query_len != head.offset - slash.start
+        {
+            slash.query_len = head.offset - slash.start;
+            slash.current = 0;
+            slash.child = None;
+            slash.linger = None;
+            slash.scroll = ScrollHandle::new();
         }
     }
 

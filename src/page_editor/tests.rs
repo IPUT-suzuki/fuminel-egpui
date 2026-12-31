@@ -809,16 +809,12 @@ fn grouped_slash_uses_the_keyboard_without_stealing_normal_text(cx: &mut TestApp
             editor
                 .image_sizes(&[
                     ImageSize {
-                        label: "Half",
                         suffix: "",
-                        width: 360,
-                        height: 240,
+                        percent: 75,
                     },
                     ImageSize {
-                        label: "Square",
-                        suffix: "#square",
-                        width: 280,
-                        height: 280,
+                        suffix: "#p50",
+                        percent: 50,
                     },
                 ])
                 .live_markdown(MarkdownLabels {
@@ -859,18 +855,18 @@ fn grouped_slash_uses_the_keyboard_without_stealing_normal_text(cx: &mut TestApp
     editor.update(&mut cx, |editor, cx| {
         let block = editor.page.head().block;
         assert!(editor.page.is_empty_image(block));
-        assert_eq!(editor.blocks()[block].kind, BlockKind::Image { key: "#square".into() });
+        assert_eq!(editor.blocks()[block].kind, BlockKind::Image { key: "#p50".into() });
         editor.change(cx, |page| page.fill_image(block, "photo".into()));
         assert!(!editor.page.is_empty_image(block));
         assert_eq!(
             editor.blocks()[block].kind,
             BlockKind::Image {
-                key: "photo#square".into()
+                key: "photo#p50".into()
             }
         );
         editor.undo(cx);
         assert!(editor.page.is_empty_image(block));
-        assert_eq!(editor.blocks()[block].kind, BlockKind::Image { key: "#square".into() });
+        assert_eq!(editor.blocks()[block].kind, BlockKind::Image { key: "#p50".into() });
     });
 }
 
@@ -881,10 +877,8 @@ fn plain_image_command_leaves_a_fillable_slot(cx: &mut TestAppContext) {
         |editor| {
             editor
                 .image_sizes(&[ImageSize {
-                    label: "Square",
-                    suffix: "#square",
-                    width: 280,
-                    height: 280,
+                    suffix: "#p50",
+                    percent: 50,
                 }])
                 .simple_image_slot()
                 .live_markdown(MarkdownLabels {

@@ -165,7 +165,7 @@ impl PageEditor {
             && !modifiers.control
             && !modifiers.platform
             && matches!(key, "+" | "=" | "-" | "0")
-            && self.resize_picture_key(key, window, cx)
+            && self.resize_picture_key(key, cx)
         {
             cx.stop_propagation();
             window.prevent_default();

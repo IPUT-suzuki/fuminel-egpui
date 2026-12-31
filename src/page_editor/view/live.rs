@@ -77,13 +77,7 @@ impl Command {
             Quote => (&w.quote, I::TextQuote, ""),
             Divider => (&w.divider, I::Minus, "---"),
             Image => (&w.image, I::Image, ""),
-            FrameSize(frame) => {
-                return (
-                    frame.label.into(),
-                    I::Image,
-                    format!("{} × {}", frame.width, frame.height).into(),
-                );
-            }
+            FrameSize(frame) => return (format!("{}%", frame.percent).into(), I::Image, "".into()),
             Table => (&w.table, I::Table, ""),
             Link => (&labels.link, I::Link, "[[ ]]"),
             Back => (&labels.back, I::ChevronLeft, ""),

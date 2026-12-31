@@ -478,12 +478,12 @@ impl PageEditor {
             BlockKind::Image { key } => {
                 above = px(8.);
                 let image = if self.page.is_empty_image(block) {
-                    let size = self
+                    let width = self
                         .page
                         .empty_frame(key)
-                        .map(|preset| preset.frame(frame.width))
-                        .unwrap_or_else(|| gpui::size(frame.width, px(108.)));
-                    Some(self.empty_image(block, size, cx))
+                        .map_or(frame.width, |preset| frame.width * (f32::from(preset.percent) / 100.));
+                    let slot = self.empty_image(block, gpui::size(width, px(108.)), cx);
+                    Some(div().w_full().flex().justify_center().child(slot).into_any_element())
                 } else if let Some(draw) = &self.picture {
                     let shown = self
                         .picture_drag

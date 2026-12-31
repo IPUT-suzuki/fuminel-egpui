@@ -26,9 +26,29 @@ impl PageEditor {
             .child(image.content);
         let mut row = div().relative().w(width).group("page-picture").child(picture);
         if !self.read_only
-            && let Some(resize) = image.resize
+            && let Some(sizing) = self.picture_sizing
+            && (sizing.percent)(&key).is_some()
         {
             let held = self.picture_drag.as_ref().is_some_and(|drag| drag.block == block);
+            if let Some(frame) = self.block_frame(block) {
+                let percent = picture_percent(width, frame.width);
+                row = row.child(
+                    div()
+                        .absolute()
+                        .top(px(6.))
+                        .right(px(20.))
+                        .rounded(px(5.))
+                        .px(px(6.))
+                        .py(px(2.))
+                        .bg(gpui::black().opacity(0.6))
+                        .text_color(gpui::white())
+                        .text_size(px(12.))
+                        .when(!held, |label| {
+                            label.opacity(0.).group_hover("page-picture", |label| label.opacity(1.))
+                        })
+                        .child(format!("{percent}%")),
+                );
+            }
             for left in [true, false] {
                 let key = key.clone();
                 let grip = div()
@@ -42,7 +62,6 @@ impl PageEditor {
                     .items_center()
                     .justify_center()
                     .cursor_col_resize()
-                    .occlude()
                     .child(
                         div()
                             .w(px(6.))
@@ -66,7 +85,7 @@ impl PageEditor {
                             editor.picture_drag = Some(super::super::PictureDrag {
                                 block,
                                 key: key.clone(),
-                                resize,
+                                resize: sizing.resize,
                                 start: event.position.x,
                                 width,
                                 direction: if left { -2. } else { 2. },
@@ -78,11 +97,7 @@ impl PageEditor {
                 row = row.child(grip);
             }
         }
-        if image.resize.is_some() {
-            div().w_full().flex().justify_center().child(row).into_any_element()
-        } else {
-            row.into_any_element()
-        }
+        div().w_full().flex().justify_center().child(row).into_any_element()
     }
 
     // Pictures are centered, so dragging one edge moves the other by the same amount.
@@ -94,7 +109,7 @@ impl PageEditor {
             self.picture_drag = None;
         } else if let Some(drag) = &mut self.picture_drag {
             let width = drag.width + (event.position.x - drag.start) * drag.direction;
-            let next = (drag.resize)(&drag.key, Some(picture_width(width, frame.width)));
+            let next = (drag.resize)(&drag.key, Some(picture_percent(width, frame.width)));
             if next == drag.preview {
                 return;
             }
@@ -105,12 +120,7 @@ impl PageEditor {
         cx.notify();
     }
 
-    pub(in crate::page_editor) fn resize_picture_key(
-        &mut self,
-        key: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
+    pub(in crate::page_editor) fn resize_picture_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
         let block = self.page.head().block;
         if self.read_only
             || self.page.is_composing()
@@ -122,14 +132,19 @@ impl PageEditor {
         let BlockKind::Image { key: current } = &self.page.blocks()[block].kind else {
             return false;
         };
-        let (Some(draw), Some(frame)) = (&self.picture, self.block_frame(block)) else {
+        let Some(sizing) = self.picture_sizing else {
             return false;
         };
-        let picture = draw(current, Some(frame.width), window, cx);
-        let Some(resize) = picture.resize else { return false };
-        let delta = if key == "-" { -32. } else { 32. };
-        let width = (key != "0").then(|| picture_width(picture.width + px(delta), frame.width));
-        let next = resize(current, width);
+        let Some(current_percent) = (sizing.percent)(current) else {
+            return false;
+        };
+        let current_percent = current_percent.clamp(20, 100);
+        let percent = match key {
+            "0" => None,
+            "-" => Some((current_percent - 5).max(20)),
+            _ => Some((current_percent + 5).min(100)),
+        };
+        let next = (sizing.resize)(current, percent);
         let current = current.clone();
         self.change(cx, |page| page.replace_image(block, &current, next));
         true
@@ -177,6 +192,15 @@ impl PageEditor {
     }
 }
 
-fn picture_width(width: Pixels, room: Pixels) -> u16 {
-    f32::from(width.max(px(64.)).min(room)).round().max(1.) as u16
+/// Snap to five percentage points so both handles and the keyboard reach the same sizes.
+fn picture_percent(width: Pixels, room: Pixels) -> u8 {
+    ((width / room.max(px(1.)) * 20.).round().clamp(4., 20.) as u8) * 5
+}
+
+#[test]
+fn picture_percentage_is_relative_to_the_current_column() {
+    assert_eq!(picture_percent(px(360.), px(720.)), 50);
+    assert_eq!(picture_percent(px(360.), px(480.)), 75);
+    assert_eq!(picture_percent(px(490.), px(480.)), 100);
+    assert_eq!(picture_percent(px(-20.), px(480.)), 20);
 }

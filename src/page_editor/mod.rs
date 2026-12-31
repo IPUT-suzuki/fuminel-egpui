@@ -122,27 +122,13 @@ pub enum PageEditorEvent {
 /// Draws the image of a key.
 type DrawImage = Rc<dyn Fn(&str, &mut Window, &mut App) -> AnyElement>;
 
-/// A fixed frame shared by the insertion menu, the placeholder and the picture.
+/// A template slot occupies a share of its column, even on narrow screens.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ImageSize {
-    /// Name shown alongside the dimensions.
-    pub label: &'static str,
     /// An empty frame uses this as its key. Filling the frame appends it to the chosen picture's key.
     pub suffix: &'static str,
-    /// Width in logical pixels.
-    pub width: u16,
-    /// Height in logical pixels.
-    pub height: u16,
-}
-
-impl ImageSize {
-    /// Keep the chosen size unless the column is narrower.
-    pub fn frame(self, available: Pixels) -> gpui::Size<Pixels> {
-        let width = px(f32::from(self.width.max(1)));
-        let height = px(f32::from(self.height.max(1)));
-        let fitted = available.max(px(1.)).min(width);
-        gpui::size(fitted, height * (fitted / width))
-    }
+    /// Percentage of the available width.
+    pub percent: u8,
 }
 
 /// An inline picture or its enlarged version. The owner decides how image keys encode display options.
@@ -151,12 +137,16 @@ pub struct PageImage {
     pub content: AnyElement,
     /// Width of the clickable area, excluding any empty space to the right.
     pub width: Pixels,
-    /// Make a new key for a width in logical pixels, or reset it with None. Omit for fixed frames.
-    pub resize: Option<ImageResize>,
 }
 
 /// Rewrites display metadata only. The underlying image stays the same.
-pub type ImageResize = fn(&str, Option<u16>) -> String;
+pub type ImageResize = fn(&str, Option<u8>) -> String;
+
+#[derive(Clone, Copy)]
+struct PictureSizing {
+    percent: fn(&str) -> Option<u8>,
+    resize: ImageResize,
+}
 
 struct PictureDrag {
     block: usize,
@@ -219,6 +209,7 @@ pub struct PageEditor {
     padding: (Pixels, Pixels),
     image: Option<DrawImage>,
     picture: Option<Picture>,
+    picture_sizing: Option<PictureSizing>,
     preview: Option<String>,
     /// A file picker can return after the cursor or the rows have moved.
     image_request: u64,
@@ -320,6 +311,7 @@ impl PageEditor {
             padding: (px(0.), px(0.)),
             image: None,
             picture: None,
+            picture_sizing: None,
             preview: None,
             image_request: 0,
             image_slot: None,
@@ -403,6 +395,12 @@ impl PageEditor {
     /// Offer these frames inside the Image slash command unless a plain slot was requested.
     pub fn image_sizes(mut self, sizes: &'static [ImageSize]) -> Self {
         self.page.image_sizes = sizes;
+        self
+    }
+
+    /// Enable drag and keyboard resizing in percentages. Both functions must work outside a paint pass.
+    pub fn image_resizing(mut self, percent: fn(&str) -> Option<u8>, resize: ImageResize) -> Self {
+        self.picture_sizing = Some(PictureSizing { percent, resize });
         self
     }
 

@@ -5,6 +5,8 @@
 //! ## EasyUI との違い
 //! Fuminel 用の部品。座標は画面の中心を基準にし、見えるカードだけを GPUI で組み立てる。
 
+mod slicer;
+
 use crate::text_input::InputFrame;
 use crate::{ActiveTheme, Icon, IconName, motion::mix};
 use gpui::{
@@ -107,6 +109,8 @@ pub enum BoardEvent {
     Create(BoardTool, BoardPoint, Option<BoardPoint>),
     /// Move these cards together in one undo step.
     Move(Vec<(u64, BoardPoint)>),
+    /// Split a note before this block. The distance from the top is in board units.
+    Slice(u64, usize, f64),
     /// Remove the selection.
     Remove(Vec<u64>),
     /// Connect two cards.
@@ -207,7 +211,10 @@ pub struct Whiteboard {
     links: Vec<(u64, u64)>,
     selected: BTreeSet<u64>,
     editing: Option<(u64, BoardEditor)>,
-    document: Option<(u64, gpui::Entity<crate::PageEditor>)>,
+    documents: BTreeMap<u64, gpui::Entity<crate::PageEditor>>,
+    slicing: Option<u64>,
+    active_cut: usize,
+    refresh_cuts: bool,
     tool: BoardTool,
     space: bool,
     drag: Option<Drag>,
@@ -232,7 +239,10 @@ impl Whiteboard {
             links: vec![],
             selected: BTreeSet::new(),
             editing: None,
-            document: None,
+            documents: BTreeMap::new(),
+            slicing: None,
+            active_cut: 0,
+            refresh_cuts: false,
             tool: BoardTool::Select,
             space: false,
             drag: None,
@@ -292,6 +302,10 @@ impl Whiteboard {
     fn changed_zoom(&mut self, cx: &mut Context<Self>) {
         self.drag = None;
         self.scale_pages(cx);
+        if self.slicing.is_some() {
+            // Row bounds will follow the new scale at the next layout.
+            self.refresh_cuts = true;
+        }
         cx.emit(BoardEvent::Zoom);
         cx.notify();
     }
@@ -306,6 +320,7 @@ impl Whiteboard {
     /// Activate a tool for the next pointer gesture.
     pub fn set_tool(&mut self, tool: BoardTool, cx: &mut Context<Self>) {
         self.drag = None;
+        self.slicing = None;
         self.tool = tool;
         self.space = false;
         cx.emit(BoardEvent::Tool);
@@ -314,18 +329,28 @@ impl Whiteboard {
 
     /// Draw the shared editor under the selection layer so activation keeps the line under the pointer.
     pub fn document(&mut self, id: u64, page: gpui::Entity<crate::PageEditor>, cx: &mut Context<Self>) {
-        self.document = Some((id, page));
+        self.documents([(id, page)], cx)
+    }
+
+    /// Bind the editors of all notes. Only on-screen notes participate in layout.
+    pub fn documents(
+        &mut self,
+        pages: impl IntoIterator<Item = (u64, gpui::Entity<crate::PageEditor>)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.documents = pages.into_iter().collect();
+        self.slicing = self.slicing.filter(|id| self.documents.contains_key(id));
         self.scale_pages(cx);
         cx.notify();
     }
 
     fn scale_pages(&self, cx: &mut App) {
         let scale = self.view.zoom.max(0.22) as f32;
-        if let Some((_, page)) = &self.document {
+        for page in self.documents.values() {
             page.update(cx, |p, cx| p.set_canvas_scale(scale, cx));
         }
         if let Some((id, BoardEditor::Blocks(page))) = &self.editing
-            && self.document.as_ref().is_none_or(|(key, _)| key != id)
+            && !self.documents.contains_key(id)
         {
             page.update(cx, |p, cx| p.set_canvas_scale(scale, cx));
         }
@@ -341,12 +366,14 @@ impl Whiteboard {
 
     /// Select a single card without notifying the owner.
     pub fn select(&mut self, id: Option<u64>, cx: &mut Context<Self>) {
+        self.slicing = None;
         self.selected = id.filter(|id| self.card(*id).is_some()).into_iter().collect();
         self.drag = None;
         cx.notify();
     }
 
-    fn selection_changed(&self, cx: &mut Context<Self>) {
+    fn selection_changed(&mut self, cx: &mut Context<Self>) {
+        self.slicing = None;
         let mut ids = self.selected.iter();
         let id = ids.next().copied().filter(|_| ids.next().is_none());
         cx.emit(BoardEvent::Select(id));
@@ -404,6 +431,7 @@ impl Whiteboard {
 
     fn moved(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         if !matches!(e.pressed_button, Some(MouseButton::Left | MouseButton::Middle)) {
+            self.hover_cut(e.position.y, cx);
             if self.drag.take().is_some() {
                 cx.notify();
             }
@@ -516,6 +544,7 @@ impl Whiteboard {
                 self.changed_zoom(cx);
             }
             _ if command || m.alt => return,
+            "k" | "-" if self.selected.len() == 1 => self.toggle_slice(cx),
             "escape" => {
                 self.select(None, cx);
                 self.set_tool(BoardTool::Select, cx);
@@ -561,6 +590,12 @@ impl Whiteboard {
 
 impl Render for Whiteboard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.refresh_cuts) {
+            let weak = cx.weak_entity();
+            window.on_next_frame(move |_, cx| {
+                let _ = weak.update(cx, |_, cx| cx.notify());
+            });
+        }
         let theme = cx.theme().clone();
         let view = self.view;
         let scale = view.zoom as f32;
@@ -638,7 +673,7 @@ impl Render for Whiteboard {
                     BoardEditor::Text(field) => input.p(px(12.)).input_frame(field, cx).child(field.clone()),
                 };
                 face = face.child(input);
-            } else if let Some((_, page)) = self.document.as_ref().filter(|(key, _)| *key == id && scale >= 0.22) {
+            } else if let Some(page) = self.documents.get(&id).filter(|_| scale >= 0.22) {
                 face = face.child(page.clone()).child(
                     div()
                         .absolute()
@@ -843,6 +878,7 @@ impl Render for Whiteboard {
             .child(background.absolute().inset_0().size_full())
             .children(cards.into_iter().map(|(_, card)| card))
             .children(marquee)
+            .children(self.cut_lines(cx))
     }
 }
 

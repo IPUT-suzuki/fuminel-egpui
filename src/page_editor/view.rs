@@ -3,6 +3,7 @@
 mod live;
 mod picture;
 pub use live::MarkdownLabels;
+pub(super) use live::image_index;
 
 use std::ops::Range;
 
@@ -110,8 +111,9 @@ impl PageEditor {
         let (measured, editor) = (cx.entity(), cx.entity());
         let (focus, editable) = (self.focus.clone(), !self.read_only);
         canvas(
-            move |bounds, _, cx| {
+            move |bounds, window, cx| {
                 measured.update(cx, |this, _| {
+                    this.drop_area = Some(window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal));
                     let room = bounds.size.width - GUTTER * 2.;
                     let width = this.max_width.map_or(room, |most| most.min(room)).max(px(1.)).floor();
                     if let Some(frame) = &mut this.frame {
@@ -483,8 +485,13 @@ impl PageEditor {
                         .unwrap_or_else(|| gpui::size(frame.width, px(108.)));
                     Some(self.empty_image(block, size, cx))
                 } else if let Some(draw) = &self.picture {
-                    let image = draw(key, Some(frame.width), window, cx);
-                    Some(self.render_picture(block, key, image, window, cx))
+                    let shown = self
+                        .picture_drag
+                        .as_ref()
+                        .filter(|drag| drag.block == block)
+                        .map_or(key.as_str(), |drag| drag.preview.as_str());
+                    let image = draw(shown, Some(frame.width), window, cx);
+                    Some(self.render_picture(block, key, image, cx))
                 } else {
                     self.image.as_ref().map(|draw| draw(key, window, cx))
                 };
@@ -1176,31 +1183,6 @@ impl PageEditor {
                         .ok();
                 };
                 Some(text_menu(*position, Vec::new(), enabled, on_select, on_close, cx))
-            }
-            Menu::Image(block, key, layouts) => {
-                let items = layouts.iter().map(|(label, replacement)| {
-                    let editor = cx.weak_entity();
-                    let block = *block;
-                    let expected = key.clone();
-                    let replacement = replacement.clone();
-                    PopupMenuItem::new(label.clone())
-                        .checked(expected == replacement)
-                        .on_select(move |_, cx| {
-                            editor
-                                .update(cx, |editor, cx| {
-                                    editor.change(cx, |page| page.replace_image(block, &expected, replacement.clone()));
-                                    // The caret may be far away from the picture.
-                                    editor.follow = false;
-                                })
-                                .ok();
-                        })
-                });
-                Some(
-                    PopupMenu::new("image-layout", *position)
-                        .items(items)
-                        .on_close(on_close)
-                        .into_any_element(),
-                )
             }
             Menu::TextStyle(block) => {
                 let items = self.kind_items(*block..*block + 1, text_styles(&PageWords::get(cx)), cx);

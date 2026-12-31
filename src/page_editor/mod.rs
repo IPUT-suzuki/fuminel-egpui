@@ -151,8 +151,21 @@ pub struct PageImage {
     pub content: AnyElement,
     /// Width of the clickable area, excluding any empty space to the right.
     pub width: Pixels,
-    /// Label and replacement key for each layout. The current key marks the selected option.
-    pub layouts: Vec<(SharedString, String)>,
+    /// Make a new key for a width in logical pixels, or reset it with None. Omit for fixed frames.
+    pub resize: Option<ImageResize>,
+}
+
+/// Rewrites display metadata only. The underlying image stays the same.
+pub type ImageResize = fn(&str, Option<u16>) -> String;
+
+struct PictureDrag {
+    block: usize,
+    key: String,
+    resize: ImageResize,
+    start: Pixels,
+    width: Pixels,
+    direction: f32,
+    preview: String,
 }
 
 type Picture = Rc<dyn Fn(&str, Option<Pixels>, &mut Window, &mut App) -> PageImage>;
@@ -171,7 +184,6 @@ enum Menu {
     /// What can be done with these rows.
     Rows(Range<usize>),
     TextStyle(usize),
-    Image(usize, String, Vec<(SharedString, String)>),
     Add {
         block: usize,
         expanded: bool,
@@ -211,6 +223,9 @@ pub struct PageEditor {
     /// A file picker can return after the cursor or the rows have moved.
     image_request: u64,
     image_slot: Option<usize>,
+    drop_area: Option<gpui::Hitbox>,
+    simple_image_slot: bool,
+    picture_drag: Option<PictureDrag>,
     grid: grid::Grid,
     block_bounds: HashMap<usize, Bounds<Pixels>>,
     resizing: Option<(usize, u8)>,
@@ -308,6 +323,9 @@ impl PageEditor {
             preview: None,
             image_request: 0,
             image_slot: None,
+            drop_area: None,
+            simple_image_slot: false,
+            picture_drag: None,
             grid: grid::Grid::default(),
             block_bounds: HashMap::new(),
             resizing: None,
@@ -376,7 +394,13 @@ impl PageEditor {
         self
     }
 
-    /// Offer these frames inside the Image slash command. Use an empty suffix for the default frame.
+    /// Insert a plain empty image from the live Image command, while recognizing existing template frames.
+    pub fn simple_image_slot(mut self) -> Self {
+        self.simple_image_slot = true;
+        self
+    }
+
+    /// Offer these frames inside the Image slash command unless a plain slot was requested.
     pub fn image_sizes(mut self, sizes: &'static [ImageSize]) -> Self {
         self.page.image_sizes = sizes;
         self
@@ -428,10 +452,7 @@ impl PageEditor {
             self.grip = None;
             if matches!(
                 self.menu,
-                Some((
-                    _,
-                    Menu::Rows(_) | Menu::TextStyle(_) | Menu::Image(..) | Menu::Add { .. }
-                ))
+                Some((_, Menu::Rows(_) | Menu::TextStyle(_) | Menu::Add { .. }))
             ) {
                 self.menu = None;
             }
@@ -570,17 +591,65 @@ impl PageEditor {
         if self.page.head().block != block {
             self.act(cx, |page| page.select(page::Pos::text(block, 0), false));
         }
-        self.image_request += 1;
-        self.image_slot = Some(block);
-        cx.emit(PageEditorEvent::FillImage(self.image_request));
+        let request = self.reserve_image(block);
+        cx.emit(PageEditorEvent::FillImage(request));
     }
 
-    /// Fills the empty image that was pressed. A newer request or removal of the slot cancels the old one.
+    fn reserve_image(&mut self, block: usize) -> u64 {
+        self.image_request += 1;
+        self.image_slot = Some(block);
+        self.image_request
+    }
+
+    /// Reserve the row at a drop point, or at the focused caret for a paste, before decoding starts.
+    pub fn receive_image(
+        &mut self,
+        at: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<u64> {
+        if self.read_only
+            || self.page.is_composing()
+            || self.preview.is_some()
+            || self.menu.is_some()
+            || !self.focus.is_rendered(window)
+        {
+            return None;
+        }
+        let block = if let Some(at) = at {
+            if !self
+                .drop_area
+                .as_ref()
+                .is_some_and(|area| area.is_hovered_at(at, window))
+            {
+                return None;
+            }
+            let (pos, _) = self.place_at(at)?;
+            self.focus(window, cx);
+            self.act(cx, |page| page.select(pos, false));
+            pos.block
+        } else {
+            if !self.focus.is_focused(window) {
+                return None;
+            }
+            self.page.head().block
+        };
+        self.slash = None;
+        Some(self.reserve_image(block))
+    }
+
+    /// Fill a template slot or insert at the reserved row. A newer request or removal cancels the old one.
     pub fn fill_image(&mut self, request: u64, key: String, cx: &mut Context<Self>) {
         if self.image_request == request
             && let Some(block) = self.image_slot.take()
         {
-            self.change(cx, |page| page.fill_image(block, key));
+            self.change(cx, |page| {
+                if page.is_empty_image(block) {
+                    page.fill_image(block, key);
+                } else if !key.is_empty() {
+                    page.insert_choice(block, words::Insert::Block(BlockKind::Image { key }));
+                }
+            });
         }
     }
 
@@ -652,19 +721,31 @@ impl PageEditor {
             return;
         }
         let before = &self.page.text_of(head.block, Field::Text)[..head.offset];
-        let Some(slash) = before.chars().next_back().filter(|c| is_slash(*c)) else {
+        let (start, current) = if let Some(prefix) = before.strip_suffix(is_slash) {
+            (prefix.len(), 0)
+        } else if self.markdown.is_some()
+            && !self.page.is_composing()
+            && !written.is_empty()
+            && let Some(prefix) = before.strip_suffix(PageWords::get(cx).image.as_ref())
+            && let Some(prefix) = prefix.strip_suffix(is_slash)
+            && (prefix.is_empty() || prefix.ends_with(char::is_whitespace))
+        {
+            (prefix.len(), view::image_index())
+        } else {
             return;
         };
-        let start = before.len() - slash.len_utf8();
         let in_word = before[..start]
             .chars()
             .next_back()
             .is_some_and(|c| c.is_ascii_alphanumeric() || is_slash(c) || c == ':');
-        if (self.markdown.is_none() || !self.page.is_composing()) && written.contains(&start) && !in_word {
+        if (self.markdown.is_none() || !self.page.is_composing())
+            && (current != 0 || written.contains(&start))
+            && !in_word
+        {
             self.slash = Some(Slash {
                 block: head.block,
                 start,
-                current: 0,
+                current,
                 expanded: false,
                 child: None,
                 linger: None,
@@ -692,6 +773,9 @@ impl PageEditor {
     /// Tells the list which rows changed.
     fn take_changes(&mut self) {
         let changes = self.page.take_changes();
+        if !changes.is_empty() {
+            self.picture_drag = None;
+        }
         if self.page.live && !changes.is_empty() {
             // Changes are sequential, so only the final ranges are safe to read after several splices.
             let parsed = |mut row: Block| {

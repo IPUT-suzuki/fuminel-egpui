@@ -203,7 +203,14 @@ impl PageEditor {
                 let words = super::PageWords::get(cx);
                 match field {
                     Field::Name => words.part_name.to_string(),
-                    Field::Text if matches!(row.kind, BlockKind::Image { .. }) => words.image_caption.to_string(),
+                    Field::Text if matches!(row.kind, BlockKind::Image { .. }) => {
+                        if self.page.is_empty_image(block) || (self.shows_selection && self.page.head().block == block)
+                        {
+                            words.image_caption.to_string()
+                        } else {
+                            String::new()
+                        }
+                    }
                     Field::Text => words.part_value.to_string(),
                     _ => String::new(),
                 }

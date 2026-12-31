@@ -9,19 +9,14 @@ impl PageEditor {
         block: usize,
         key: &str,
         image: PageImage,
-        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let theme = cx.theme().clone();
-        let current = image
-            .layouts
-            .iter()
-            .find(|(_, value)| value == key)
-            .map(|(label, _)| label.clone());
-        let preview = key.to_owned();
+        let key = key.to_owned();
+        let preview = key.clone();
+        let width = image.width;
         let picture = div()
             .id(("picture", block))
-            .w(image.width)
+            .w(width)
             .cursor_pointer()
             .on_mouse_down(MouseButton::Left, |_, window, cx| keep_press(window, cx))
             .on_click(cx.listener(move |editor, _, _, cx| {
@@ -29,75 +24,115 @@ impl PageEditor {
                 cx.notify();
             }))
             .child(image.content);
-        let show = window.viewport_size().width < px(640.)
-            || self.page.head().block == block
-            || matches!(&self.menu, Some((_, Menu::Image(row, ..))) if *row == block);
-        let editable = !self.read_only && !image.layouts.is_empty();
-        // Keep the control off small thumbnails when there is room beside them.
-        let beside = editable
-            && image.width < px(200.)
-            && self
-                .block_frame(block)
-                .is_some_and(|frame| frame.width >= image.width + px(86.));
-        let key = key.to_owned();
-        div()
-            .relative()
-            .w(if beside { image.width + px(86.) } else { image.width })
-            .group("page-picture")
-            .child(picture)
-            .when(editable, |row| {
-                row.child(
-                    div()
-                        .id(("picture-layout", block))
-                        .absolute()
-                        .top(px(6.))
-                        .map(|button| {
-                            if beside {
-                                button.left(image.width + px(6.))
-                            } else {
-                                button.right(px(6.))
-                            }
-                        })
-                        .when(!show, |button| {
-                            button
-                                .opacity(0.)
-                                .group_hover("page-picture", |button| button.opacity(1.))
-                        })
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(theme.border)
-                        .bg(theme.bg.opacity(0.94))
-                        .text_size(px(12.))
-                        .text_color(theme.text_secondary)
-                        .flex()
-                        .gap(px(4.))
-                        .items_center()
-                        .h(px(26.))
-                        .px(px(7.))
-                        .cursor_pointer()
-                        .hover(|button| button.bg(theme.surface_hover))
-                        .when(beside || image.width > px(88.), |button| button.children(current))
-                        .child(
-                            Icon::new(IconName::ChevronDown)
-                                .size(px(13.))
-                                .color(theme.text_secondary),
-                        )
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |editor, event: &MouseDownEvent, window, cx| {
-                                keep_press(window, cx);
-                                if editor.page.is_composing() {
-                                    return;
-                                }
-                                editor.focus(window, cx);
-                                editor.menu =
-                                    Some((event.position, Menu::Image(block, key.clone(), image.layouts.clone())));
-                                cx.notify();
+        let mut row = div().relative().w(width).group("page-picture").child(picture);
+        if !self.read_only
+            && let Some(resize) = image.resize
+        {
+            let held = self.picture_drag.as_ref().is_some_and(|drag| drag.block == block);
+            for left in [true, false] {
+                let key = key.clone();
+                let grip = div()
+                    .id((if left { "picture-left" } else { "picture-right" }, block))
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .w(px(20.))
+                    .map(|grip| if left { grip.left_0() } else { grip.right_0() })
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_col_resize()
+                    .occlude()
+                    .child(
+                        div()
+                            .w(px(6.))
+                            .h(px(36.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(gpui::white().opacity(0.88))
+                            .bg(gpui::black().opacity(0.55))
+                            .when(!held, |bar| {
+                                bar.opacity(0.).group_hover("page-picture", |bar| bar.opacity(1.))
                             }),
-                        ),
-                )
-            })
-            .into_any_element()
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |editor, event: &MouseDownEvent, window, cx| {
+                            keep_press(window, cx);
+                            if editor.page.is_composing() {
+                                return;
+                            }
+                            editor.focus(window, cx);
+                            editor.picture_drag = Some(super::super::PictureDrag {
+                                block,
+                                key: key.clone(),
+                                resize,
+                                start: event.position.x,
+                                width,
+                                direction: if left { -2. } else { 2. },
+                                preview: key.clone(),
+                            });
+                            cx.notify();
+                        }),
+                    );
+                row = row.child(grip);
+            }
+        }
+        if image.resize.is_some() {
+            div().w_full().flex().justify_center().child(row).into_any_element()
+        } else {
+            row.into_any_element()
+        }
+    }
+
+    // Pictures are centered, so dragging one edge moves the other by the same amount.
+    pub(in crate::page_editor) fn drag_picture(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let Some(drag) = &self.picture_drag else { return };
+        let block = drag.block;
+        let Some(frame) = self.block_frame(block) else { return };
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.picture_drag = None;
+        } else if let Some(drag) = &mut self.picture_drag {
+            let width = drag.width + (event.position.x - drag.start) * drag.direction;
+            let next = (drag.resize)(&drag.key, Some(picture_width(width, frame.width)));
+            if next == drag.preview {
+                return;
+            }
+            drag.preview = next;
+        }
+        let row = self.grid.row(block);
+        self.list.remeasure_items(row..row + 1);
+        cx.notify();
+    }
+
+    pub(in crate::page_editor) fn resize_picture_key(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let block = self.page.head().block;
+        if self.read_only
+            || self.page.is_composing()
+            || self.page.is_empty_image(block)
+            || !self.page.selection().is_empty()
+        {
+            return false;
+        }
+        let BlockKind::Image { key: current } = &self.page.blocks()[block].kind else {
+            return false;
+        };
+        let (Some(draw), Some(frame)) = (&self.picture, self.block_frame(block)) else {
+            return false;
+        };
+        let picture = draw(current, Some(frame.width), window, cx);
+        let Some(resize) = picture.resize else { return false };
+        let delta = if key == "-" { -32. } else { 32. };
+        let width = (key != "0").then(|| picture_width(picture.width + px(delta), frame.width));
+        let next = resize(current, width);
+        let current = current.clone();
+        self.change(cx, |page| page.replace_image(block, &current, next));
+        true
     }
 
     pub(super) fn render_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Dialog> {
@@ -140,4 +175,8 @@ impl PageEditor {
                 .children(picture),
         )
     }
+}
+
+fn picture_width(width: Pixels, room: Pixels) -> u16 {
+    f32::from(width.max(px(64.)).min(room)).round().max(1.) as u16
 }

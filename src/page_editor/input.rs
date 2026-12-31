@@ -161,6 +161,16 @@ impl PageEditor {
             return;
         }
         let image_key = modifiers.alt && !modifiers.control && !modifiers.platform && !shift;
+        if modifiers.alt
+            && !modifiers.control
+            && !modifiers.platform
+            && matches!(key, "+" | "=" | "-" | "0")
+            && self.resize_picture_key(key, window, cx)
+        {
+            cx.stop_propagation();
+            window.prevent_default();
+            return;
+        }
         if image_key
             && key == "enter"
             && self.picture.is_some()
@@ -470,7 +480,7 @@ impl PageEditor {
 
     /// The place closest to a point of the window, and the visual row it is on. Below all the rows, it is the end of the
     /// last.
-    fn place_at(&self, at: Point<Pixels>) -> Option<(Pos, Option<usize>)> {
+    pub(super) fn place_at(&self, at: Point<Pixels>) -> Option<(Pos, Option<usize>)> {
         let (row, bounds) = self
             .rows_in_view()
             .find(|(_, bounds)| at.y < bounds.bottom())
@@ -570,6 +580,10 @@ impl PageEditor {
 
     /// The mouse moved anywhere in the window.
     pub(super) fn mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if self.picture_drag.is_some() {
+            self.drag_picture(event, cx);
+            return;
+        }
         if let Some((block, left, old)) = self.sizing_part
             && let Some(frame) = &self.frame
         {
@@ -680,6 +694,12 @@ impl PageEditor {
 
     /// The button went up anywhere in the window.
     pub(super) fn mouse_up(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
+        if let Some(drag) = self.picture_drag.take() {
+            self.change(cx, |page| page.replace_image(drag.block, &drag.key, drag.preview));
+            self.follow = false;
+            cx.notify();
+            return;
+        }
         if self.selecting.take().is_some() {
             if let Some(target) = self.pressed_link.take() {
                 cx.emit(PageEditorEvent::OpenLink(target));

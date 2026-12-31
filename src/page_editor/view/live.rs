@@ -40,6 +40,12 @@ enum Command {
 
 use Command::*;
 
+pub(in crate::page_editor) fn image_index() -> usize {
+    ROOT.iter()
+        .position(|command| *command == Image)
+        .expect("Image is a root command")
+}
+
 const ROOT: &[Command] = &[Headings, Lists, Styles, Quote, Image, Table, Divider, Link];
 
 impl Command {
@@ -108,11 +114,20 @@ impl PageEditor {
         });
     }
 
+    fn menu_frames(&self) -> &'static [ImageSize] {
+        if self.simple_image_slot {
+            &[]
+        } else {
+            self.page.image_sizes
+        }
+    }
+
     pub(super) fn live_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        let sizes = self.menu_frames();
         let Some(slash) = &mut self.slash else { return false };
         slash.linger = None;
         let root = ROOT[slash.current];
-        let mut children = root.children(self.page.image_sizes);
+        let mut children = root.children(sizes);
         match key {
             "up" | "down" => {
                 let (index, count) = match &mut slash.child {
@@ -139,9 +154,10 @@ impl PageEditor {
         if self.is_composing() {
             return;
         }
+        let sizes = self.menu_frames();
         let Some(slash) = &mut self.slash else { return };
         slash.linger = None;
-        if action == Back || action.children(self.page.image_sizes).next().is_some() {
+        if action == Back || action.children(sizes).next().is_some() {
             if action == Back {
                 slash.child = None;
             } else if let Some(index) = ROOT.iter().position(|item| *item == action) {
@@ -219,7 +235,7 @@ impl PageEditor {
         let words = PageWords::get(cx);
         let child = slash.child;
         let root = slash.current;
-        let sizes = self.page.image_sizes;
+        let sizes = self.menu_frames();
         let children: Vec<_> = ROOT[root].children(sizes).collect();
         let row = |action: Command, index: usize, sub: bool| {
             let (label, icon, hint) = action.row(&words, labels);

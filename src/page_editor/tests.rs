@@ -873,3 +873,49 @@ fn grouped_slash_uses_the_keyboard_without_stealing_normal_text(cx: &mut TestApp
         assert_eq!(editor.blocks()[block].kind, BlockKind::Image { key: "#square".into() });
     });
 }
+
+#[gpui::test]
+fn plain_image_command_leaves_a_fillable_slot(cx: &mut TestAppContext) {
+    let (editor, events, mut cx) = open_with(
+        "",
+        |editor| {
+            editor
+                .image_sizes(&[ImageSize {
+                    label: "Square",
+                    suffix: "#square",
+                    width: 280,
+                    height: 280,
+                }])
+                .simple_image_slot()
+                .live_markdown(MarkdownLabels {
+                    list: "List".into(),
+                    style: "Style".into(),
+                    bold: "Bold".into(),
+                    strike: "Strike".into(),
+                    link: "Link".into(),
+                    back: "Back".into(),
+                })
+        },
+        cx,
+    );
+    cx.simulate_input("/Image");
+    cx.simulate_keystrokes("enter");
+    assert!(editor.read_with(&cx, |e, _| e.page.is_empty_image(0)));
+    assert!(
+        !events
+            .borrow()
+            .iter()
+            .any(|e| matches!(e, PageEditorEvent::FillImage(_)))
+    );
+    cx.simulate_input("caption");
+    editor.update(&mut cx, |editor, cx| {
+        let request = editor.reserve_image(0);
+        editor.fill_image(request, "photo".into(), cx);
+        assert_eq!(
+            editor.blocks(),
+            &[Block::new(BlockKind::Image { key: "photo".into() }, "caption")]
+        );
+        editor.undo(cx);
+        assert!(editor.page.is_empty_image(0));
+    });
+}

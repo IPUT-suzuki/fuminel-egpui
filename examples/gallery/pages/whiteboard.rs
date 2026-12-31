@@ -7,6 +7,7 @@ pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
             BoardCard {
                 id: 1,
                 center: [-158., -64.],
+                extent: egpui::whiteboard::CARD,
                 style: CardStyle::Page,
                 color: 0,
                 title: "The harbour".into(),
@@ -16,6 +17,7 @@ pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
             BoardCard {
                 id: 2,
                 center: [158., 64.],
+                extent: egpui::whiteboard::CARD,
                 style: CardStyle::Sticky,
                 color: 1,
                 title: "The last boat".into(),
@@ -29,10 +31,12 @@ pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
             view
         });
         let events = cx.subscribe(&board, |demo: &mut Demo, board, event, cx| {
-            if let BoardEvent::Move(id, center) = event
-                && let Some(card) = demo.cards.iter_mut().find(|c| c.id == *id)
-            {
-                card.center = *center;
+            if let BoardEvent::Move(changes) = event {
+                for (id, center) in changes {
+                    if let Some(card) = demo.cards.iter_mut().find(|c| c.id == *id) {
+                        card.center = *center;
+                    }
+                }
                 board.update(cx, |board, cx| board.set_items(demo.cards.clone(), vec![(1, 2)], cx));
             }
         });

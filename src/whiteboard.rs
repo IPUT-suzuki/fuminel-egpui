@@ -5,13 +5,14 @@
 //! ## EasyUI との違い
 //! Fuminel 用の部品。座標は画面の中心を基準にし、見えるカードだけを GPUI で組み立てる。
 
+use crate::text_input::InputFrame;
 use crate::{ActiveTheme, Icon, IconName, motion::mix};
 use gpui::{
     AnyElement, App, Bounds, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point, ScrollEvent, SharedString, Window,
     canvas, div, fill, point, prelude::*, px, size,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Coordinates in the board, independent of the window and zoom.
 pub type BoardPoint = [f64; 2];
@@ -24,6 +25,8 @@ pub const CARD: BoardPoint = [244., 152.];
 pub enum CardStyle {
     /// A section of a document.
     Page,
+    /// Text without a frame.
+    Text,
     /// A loose note.
     Sticky,
     /// A labelled box.
@@ -39,6 +42,8 @@ pub struct BoardCard {
     pub id: u64,
     /// World position of the centre.
     pub center: BoardPoint,
+    /// Width and height in world coordinates.
+    pub extent: BoardPoint,
     /// Appearance and layout.
     pub style: CardStyle,
     /// Index into the theme's chart palette.
@@ -51,21 +56,64 @@ pub struct BoardCard {
     pub image: Option<SharedString>,
 }
 
+/// The active pointer tool.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BoardTool {
+    /// Select and move cards.
+    #[default]
+    Select,
+    /// Move the viewport.
+    Pan,
+    /// Create a note.
+    Note,
+    /// Type on the canvas.
+    Text,
+    /// Draw a rectangle.
+    Box,
+    /// Draw a rounded shape.
+    Round,
+    /// Drag a line from one card to another.
+    Connector,
+}
+
+/// An editor supplied by the owner. The board only positions it.
+#[non_exhaustive]
+pub enum BoardEditor {
+    /// A shape label or free text.
+    Text(gpui::Entity<crate::TextInput>),
+    /// The same blocks as in a document.
+    Blocks(gpui::Entity<crate::PageEditor>),
+}
+
+impl BoardCard {
+    fn intersects(&self, a: BoardPoint, b: BoardPoint) -> bool {
+        (0..2).all(|i| {
+            self.center[i] + self.extent[i] * 0.5 >= a[i].min(b[i])
+                && self.center[i] - self.extent[i] * 0.5 <= a[i].max(b[i])
+        })
+    }
+}
+
 /// An interaction with the whiteboard.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 #[non_exhaustive]
 pub enum BoardEvent {
-    /// Click on a card or on the background.
+    /// The sole selection, or None for an empty or multiple selection.
     Select(Option<u64>),
-    /// Open the card at the selection.
-    Open(u64),
-    /// Add here, on a double click on empty space.
-    Create(BoardPoint),
-    /// The new centre of a moved card.
-    Move(u64, BoardPoint),
-    /// The user pressed Delete or Backspace.
-    Remove(u64),
-    /// The zoom indicator should update.
+    /// Start editing.
+    Open(u64, Option<Point<Pixels>>),
+    /// Create at the press point, optionally dragged to a second point.
+    Create(BoardTool, BoardPoint, Option<BoardPoint>),
+    /// Move these cards together in one undo step.
+    Move(Vec<(u64, BoardPoint)>),
+    /// Remove the selection.
+    Remove(Vec<u64>),
+    /// Connect two cards.
+    Connect(u64, u64),
+    /// Update the active tool indicator.
+    Tool,
+    /// Update the zoom indicator.
     Zoom,
     /// Undo, or redo if true.
     Undo(bool),
@@ -117,11 +165,11 @@ impl Camera {
         let mut hi = lo;
         for card in cards {
             for i in 0..2 {
-                lo[i] = lo[i].min(card.center[i]);
-                hi[i] = hi[i].max(card.center[i]);
+                lo[i] = lo[i].min(card.center[i] - card.extent[i] * 0.5);
+                hi[i] = hi[i].max(card.center[i] + card.extent[i] * 0.5);
             }
         }
-        let scale = |i: usize, margin: f64| (room[i] - margin).max(64.) / (hi[i] - lo[i] + CARD[i]);
+        let scale = |i: usize, margin: f64| (room[i] - margin).max(64.) / (hi[i] - lo[i]);
         Self {
             center: offset(lo, hi, 1.).map(|x| x * 0.5),
             zoom: scale(0, 64.).min(scale(1, 202.)).clamp(0.001, 1.),
@@ -129,11 +177,22 @@ impl Camera {
     }
 }
 
+enum Gesture {
+    Move,
+    Pan(BoardPoint),
+    Marquee(BTreeSet<u64>),
+    Connect(u64),
+    Create(BoardTool),
+}
 struct Drag {
-    id: Option<u64>,
+    mode: Gesture,
     down: Point<Pixels>,
-    start: BoardPoint,
-    current: BoardPoint,
+    cursor: Point<Pixels>,
+}
+impl Drag {
+    fn delta(&self, zoom: f64) -> BoardPoint {
+        coords(self.cursor - self.down).map(|v| v / zoom)
+    }
 }
 
 type Preview = Box<dyn Fn(&str, Pixels, &mut Window, &mut App) -> AnyElement>;
@@ -146,7 +205,11 @@ pub struct Whiteboard {
     view: Camera,
     cards: Vec<BoardCard>,
     links: Vec<(u64, u64)>,
-    selected: Option<u64>,
+    selected: BTreeSet<u64>,
+    editing: Option<(u64, BoardEditor)>,
+    document: Option<(u64, gpui::Entity<crate::PageEditor>)>,
+    tool: BoardTool,
+    space: bool,
     drag: Option<Drag>,
     preview: Option<Preview>,
     fit_next: bool,
@@ -167,7 +230,11 @@ impl Whiteboard {
             view: Camera::default(),
             cards: vec![],
             links: vec![],
-            selected: None,
+            selected: BTreeSet::new(),
+            editing: None,
+            document: None,
+            tool: BoardTool::Select,
+            space: false,
             drag: None,
             preview: None,
             fit_next: true,
@@ -182,17 +249,20 @@ impl Whiteboard {
 
     /// Replace content without resetting the camera.
     pub fn set_items(&mut self, mut cards: Vec<BoardCard>, links: Vec<(u64, u64)>, cx: &mut Context<Self>) {
-        cards.retain(|c| c.center.iter().all(|n| n.is_finite() && n.abs() <= 1e9));
+        cards.retain(|c| {
+            c.extent.iter().all(|n| n.is_finite() && *n > 0. && *n <= 1e6)
+                && c.center.iter().all(|n| n.is_finite() && n.abs() <= 1e9)
+        });
         if self.cards == cards && self.links == links {
             return;
         }
         self.cards = cards;
         self.links = links;
-        if let Some(id) = self.selected
-            && self.card(id).is_none()
-        {
-            self.selected = None;
+        let ids: BTreeSet<_> = self.cards.iter().map(|c| c.id).collect();
+        if !self.selected.is_subset(&ids) {
+            self.selected.retain(|id| ids.contains(id));
             self.drag = None;
+            self.selection_changed(cx);
         }
         cx.notify();
     }
@@ -227,99 +297,249 @@ impl Whiteboard {
     fn card(&self, id: u64) -> Option<&BoardCard> {
         self.cards.iter().find(|c| c.id == id)
     }
-    /// Highlight a card without emitting an event.
+    /// The current tool, independent of the temporary spacebar override.
+    pub fn tool(&self) -> BoardTool {
+        self.tool
+    }
+
+    /// Activate a tool for the next pointer gesture.
+    pub fn set_tool(&mut self, tool: BoardTool, cx: &mut Context<Self>) {
+        self.drag = None;
+        self.tool = tool;
+        self.space = false;
+        cx.emit(BoardEvent::Tool);
+        cx.notify();
+    }
+
+    /// Draw the shared editor under the selection layer so activation keeps the line under the pointer.
+    pub fn document(&mut self, id: u64, page: gpui::Entity<crate::PageEditor>, cx: &mut Context<Self>) {
+        self.document = Some((id, page));
+        cx.notify();
+    }
+
+    /// Show the owner's input in place of the preview.
+    pub fn edit(&mut self, editor: Option<(u64, BoardEditor)>, cx: &mut Context<Self>) {
+        self.editing = editor;
+        self.space = false;
+        cx.notify();
+    }
+
+    /// Select a single card without notifying the owner.
     pub fn select(&mut self, id: Option<u64>, cx: &mut Context<Self>) {
-        self.selected = id.filter(|id| self.card(*id).is_some());
+        self.selected = id.filter(|id| self.card(*id).is_some()).into_iter().collect();
         self.drag = None;
         cx.notify();
     }
+
+    fn selection_changed(&self, cx: &mut Context<Self>) {
+        let mut ids = self.selected.iter();
+        let id = ids.next().copied().filter(|_| ids.next().is_none());
+        cx.emit(BoardEvent::Select(id));
+        cx.notify();
+    }
+
+    fn at(&self, pos: Point<Pixels>) -> BoardPoint {
+        self.view.world(coords(pos - self.area.center()))
+    }
+
     fn down(&mut self, id: Option<u64>, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         w.focus(&self.focus, cx);
-        self.select(id, cx);
-        cx.emit(BoardEvent::Select(id));
-        if e.click_count == 2 {
-            let at = self.view.world(coords(e.position - self.area.center()));
-            cx.emit(id.map_or(BoardEvent::Create(at), BoardEvent::Open));
+        let pos = self.at(e.position);
+        let mode = if self.space || self.tool == BoardTool::Pan || e.button == MouseButton::Middle {
+            Gesture::Pan(self.view.center)
+        } else if self.tool == BoardTool::Connector {
+            let Some(id) = id else { return };
+            Gesture::Connect(id)
+        } else if self.tool != BoardTool::Select {
+            Gesture::Create(self.tool)
+        } else if e.click_count == 2 {
+            if let Some(id) = id {
+                self.select(Some(id), cx);
+                self.selection_changed(cx);
+                cx.emit(BoardEvent::Open(id, Some(e.position)));
+            } else {
+                cx.emit(BoardEvent::Create(BoardTool::Text, pos, None));
+            }
             return;
-        }
-        let start = id
-            .and_then(|id| self.card(id))
-            .map_or(self.view.center, |card| card.center);
+        } else if let Some(id) = id {
+            if e.modifiers.shift {
+                if !self.selected.insert(id) {
+                    self.selected.remove(&id);
+                }
+            } else if !self.selected.contains(&id) {
+                self.select(Some(id), cx);
+            }
+            self.selection_changed(cx);
+            Gesture::Move
+        } else {
+            if !e.modifiers.shift {
+                self.selected.clear();
+            }
+            self.selection_changed(cx);
+            Gesture::Marquee(self.selected.clone())
+        };
         self.drag = Some(Drag {
-            id,
+            mode,
             down: e.position,
-            start,
-            current: start,
+            cursor: e.position,
         });
+        cx.notify();
     }
+
     fn moved(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if e.pressed_button != Some(MouseButton::Left) {
-            self.drag = None;
+        if !matches!(e.pressed_button, Some(MouseButton::Left | MouseButton::Middle)) {
+            if self.drag.take().is_some() {
+                cx.notify();
+            }
             return;
         }
-        if let Some(d) = &mut self.drag {
-            if (e.position - d.down).magnitude() < 3. && d.start == d.current {
-                return;
+        let Some(d) = &mut self.drag else { return };
+        if (e.position - d.down).magnitude() < 3. && d.cursor == d.down {
+            return;
+        }
+        d.cursor = e.position;
+        match &d.mode {
+            Gesture::Pan(start) => self.view.center = offset(*start, d.delta(self.view.zoom), -1.),
+            Gesture::Marquee(original) => {
+                let a = self.view.world(coords(d.down - self.area.center()));
+                let b = self.view.world(coords(d.cursor - self.area.center()));
+                self.selected = original.clone();
+                self.selected
+                    .extend(self.cards.iter().filter(|c| c.intersects(a, b)).map(|c| c.id));
+                self.selection_changed(cx);
             }
-            let scale = if d.id.is_some() { 1. } else { -1. };
-            d.current = offset(d.start, coords(e.position - d.down), scale / self.view.zoom);
-            if d.id.is_none() {
-                self.view.center = d.current
-            }
-            cx.notify();
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    fn translate(&self, delta: BoardPoint, cx: &mut Context<Self>) {
+        let moved = self
+            .cards
+            .iter()
+            .filter(|c| self.selected.contains(&c.id))
+            .map(|c| (c.id, offset(c.center, delta, 1.)))
+            .collect::<Vec<_>>();
+        if !moved.is_empty() {
+            cx.emit(BoardEvent::Move(moved));
         }
     }
-    fn up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(d) = self.drag.take()
-            && let Some(id) = d.id
-            && d.current != d.start
-        {
-            cx.emit(BoardEvent::Move(id, d.current));
-            cx.notify();
+
+    fn up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(d) = self.drag.take() else { return };
+        match d.mode {
+            Gesture::Move if d.cursor != d.down => self.translate(d.delta(self.view.zoom), cx),
+            Gesture::Connect(a) => {
+                let point = self.at(e.position);
+                if let Some(b) = self
+                    .cards
+                    .iter()
+                    .rev()
+                    .find(|c| c.id != a && c.intersects(point, point))
+                {
+                    cx.emit(BoardEvent::Connect(a, b.id));
+                }
+                self.set_tool(BoardTool::Select, cx);
+            }
+            Gesture::Create(tool) => {
+                let start = self.at(d.down);
+                let end = (d.down != d.cursor).then(|| self.at(d.cursor));
+                self.set_tool(BoardTool::Select, cx);
+                cx.emit(BoardEvent::Create(tool, start, end));
+            }
+            _ => {}
         }
+        cx.notify();
     }
+
     fn scroll(&mut self, e: &ScrollEvent, w: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let delta = e.delta.pixel_delta(px(36.), w.viewport_size());
-        let factor = (f32::from(delta.y) as f64 * 0.002).clamp(-0.5, 0.5).exp();
-        self.view.zoom_at(coords(e.position - self.area.center()), factor);
-        self.changed_zoom(cx);
+        if e.modifiers.control {
+            let factor = (f32::from(delta.y) as f64 * 0.002).clamp(-0.5, 0.5).exp();
+            self.view.zoom_at(coords(e.position - self.area.center()), factor);
+            self.changed_zoom(cx);
+        } else {
+            let [x, y] = coords(point(delta.x, delta.y));
+            let by = if e.modifiers.shift && x == 0. { [y, 0.] } else { [x, y] };
+            self.view.center = offset(self.view.center, by, -1. / self.view.zoom);
+            cx.notify();
+        }
     }
-    fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+
+    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let key = &e.keystroke;
+        if !self.focus.is_focused(w) {
+            if key.key == "escape" && self.editing.is_some() {
+                w.focus(&self.focus, cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
+        let m = key.modifiers;
+        let command = m.control || m.platform;
+        let step = if m.shift { 10. } else { 1. };
         match key.key.as_str() {
-            "z" if key.modifiers.control || key.modifiers.platform => cx.emit(BoardEvent::Undo(key.modifiers.shift)),
+            "z" if command => cx.emit(BoardEvent::Undo(m.shift)),
+            "a" if command => {
+                self.selected = self.cards.iter().map(|c| c.id).collect();
+                self.selection_changed(cx);
+            }
+            "+" | "=" if command => self.zoom(1.2, cx),
+            "-" if command => self.zoom(1. / 1.2, cx),
+            "0" if m.alt => self.zoom(1. / self.view.zoom, cx),
+            "1" if m.alt => self.fit(cx),
+            "2" if m.alt && !self.selected.is_empty() => {
+                let cards = self
+                    .cards
+                    .iter()
+                    .filter(|c| self.selected.contains(&c.id))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                self.view = Camera::fit(&cards, coords(point(self.area.size.width, self.area.size.height)));
+                self.changed_zoom(cx);
+            }
+            _ if command || m.alt => return,
             "escape" => {
                 self.select(None, cx);
-                cx.emit(BoardEvent::Select(None));
+                self.set_tool(BoardTool::Select, cx);
+                self.selection_changed(cx);
             }
-            "enter" => cx.emit(
-                self.selected
-                    .map_or(BoardEvent::Create(self.center()), BoardEvent::Open),
-            ),
-            "backspace" | "delete" => {
-                if let Some(id) = self.selected {
-                    cx.emit(BoardEvent::Remove(id));
+            "space" | " " => {
+                self.space = true;
+                cx.notify();
+            }
+            "enter" if self.selected.len() == 1 => {
+                if let Some(card) = self.selected.first().and_then(|id| self.card(*id))
+                    && card.style == CardStyle::Text
+                {
+                    cx.emit(BoardEvent::Open(card.id, None));
                 }
             }
-            "tab" if !self.cards.is_empty() => {
-                let n = self.cards.len();
-                let index = self.cards.iter().position(|c| Some(c.id) == self.selected);
-                let at = if key.modifiers.shift {
-                    (index.unwrap_or(0) + n - 1) % n
-                } else {
-                    index.map_or(0, |i| (i + 1) % n)
-                };
-                self.view.center = self.cards[at].center;
-                self.select(Some(self.cards[at].id), cx);
-                cx.emit(BoardEvent::Select(self.selected));
+            "backspace" | "delete" if !self.selected.is_empty() => {
+                cx.emit(BoardEvent::Remove(self.selected.iter().copied().collect()));
             }
-            "+" | "=" => self.zoom(1.2, cx),
-            "-" => self.zoom(1. / 1.2, cx),
-            "0" => self.fit(cx),
+            "left" => self.translate([-step, 0.], cx),
+            "right" => self.translate([step, 0.], cx),
+            "up" => self.translate([0., -step], cx),
+            "down" => self.translate([0., step], cx),
+            "v" => self.set_tool(BoardTool::Select, cx),
+            "h" => self.set_tool(BoardTool::Pan, cx),
+            "n" => self.set_tool(BoardTool::Note, cx),
+            "t" => self.set_tool(BoardTool::Text, cx),
+            "c" => self.set_tool(BoardTool::Connector, cx),
+            "s" => self.set_tool(
+                if self.tool == BoardTool::Box {
+                    BoardTool::Round
+                } else {
+                    BoardTool::Box
+                },
+                cx,
+            ),
             _ => return,
         }
+        w.prevent_default();
         cx.stop_propagation();
     }
 }
@@ -330,18 +550,18 @@ impl Render for Whiteboard {
         let view = self.view;
         let scale = view.zoom as f32;
         let half = self.area.center() - self.area.origin;
-        let width = px(CARD[0] as f32 * scale);
-        let height = px(CARD[1] as f32 * scale);
         let mut centers = BTreeMap::new();
         let mut cards = Vec::new();
         for card in &self.cards {
             let id = card.id;
-            let selected = self.selected == Some(id);
+            let selected = self.selected.contains(&id);
+            let width = px(card.extent[0] as f32 * scale);
+            let height = px(card.extent[1] as f32 * scale);
             let center = self
                 .drag
                 .as_ref()
-                .filter(|d| d.id == Some(id))
-                .map_or(card.center, |d| d.current);
+                .filter(|d| selected && matches!(d.mode, Gesture::Move))
+                .map_or(card.center, |d| offset(card.center, d.delta(view.zoom), 1.));
             let delta = view.screen(center);
             centers.insert(id, delta);
             if delta.x.abs() > half.x + width || delta.y.abs() > half.y + height {
@@ -350,13 +570,18 @@ impl Render for Whiteboard {
             let ink = theme.chart[card.color % theme.chart.len()];
             let shape = matches!(card.style, CardStyle::Box | CardStyle::Round);
             let page = card.style == CardStyle::Page;
-            let back = if page {
+            let text = card.style == CardStyle::Text;
+            let back = if text {
+                theme.surface.opacity(0.)
+            } else if page {
                 theme.surface
             } else {
                 mix(theme.surface, ink, if shape { 0.1 } else { 0.2 })
             };
             let border = if selected {
                 theme.accent
+            } else if text {
+                theme.border.opacity(0.)
             } else if page {
                 theme.border
             } else {
@@ -380,14 +605,49 @@ impl Render for Whiteboard {
                 })
                 .border(px(if selected { 2. } else { 1. }))
                 .border_color(border)
-                .when(scale > 0.4, |face| face.shadow(theme.shadow_subtle.clone()))
+                .when(!text && scale > 0.4, |face| face.shadow(theme.shadow_subtle.clone()))
                 .cursor_grab()
                 .hover(|f| f.border_color(theme.accent))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |board, e, w, cx| board.down(Some(id), e, w, cx)),
                 );
-            if scale >= 0.22 {
+            if let Some((_, editor)) = self.editing.as_ref().filter(|(key, _)| *key == id) {
+                let input = div()
+                    .size_full()
+                    .min_h_0()
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+                let input = match editor {
+                    BoardEditor::Blocks(page) => input.child(page.clone()),
+                    BoardEditor::Text(field) => input.p(px(12.)).input_frame(field, cx).child(field.clone()),
+                };
+                face = face.child(input);
+            } else if let Some((_, page)) = self
+                .document
+                .as_ref()
+                .filter(|(key, _)| *key == id && (scale - 1.).abs() < 0.01)
+            {
+                face = face.child(page.clone()).child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .cursor_grab()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |board, e, w, cx| board.down(Some(id), e, w, cx)),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Middle,
+                            cx.listener(|board, e, w, cx| board.down(None, e, w, cx)),
+                        )
+                        .on_mouse_move(cx.listener(Self::moved))
+                        .on_mouse_up(MouseButton::Left, cx.listener(Self::up))
+                        .on_mouse_up(MouseButton::Middle, cx.listener(Self::up))
+                        .on_scroll(cx.listener(Self::scroll)),
+                );
+            } else if scale >= 0.22 {
                 let title = div()
                     .min_w_0()
                     .truncate()
@@ -399,7 +659,9 @@ impl Render for Whiteboard {
                     .p(px(16. * scale))
                     .gap(px(10. * scale))
                     .text_color(theme.text_primary);
-                if shape {
+                if text {
+                    face = face.child(div().text_size(px(16. * scale)).child(card.title.clone()));
+                } else if shape {
                     face = face
                         .items_center()
                         .justify_center()
@@ -452,11 +714,35 @@ impl Render for Whiteboard {
             cards.push((selected, face));
         }
         cards.sort_by_key(|(selected, _)| *selected);
-        let links: Vec<_> = self
+        let mut links: Vec<_> = self
             .links
             .iter()
             .filter_map(|(a, b)| Some((*centers.get(a)?, *centers.get(b)?)))
             .collect();
+        let mut marquee = None;
+        if let Some(d) = &self.drag {
+            match d.mode {
+                Gesture::Connect(id) => {
+                    if let Some(center) = centers.get(&id) {
+                        links.push((*center, d.cursor - self.area.center()));
+                    }
+                }
+                Gesture::Marquee(_) | Gesture::Create(_) if d.down != d.cursor => {
+                    marquee = Some(
+                        div()
+                            .absolute()
+                            .left(d.down.x.min(d.cursor.x) - self.area.left())
+                            .top(d.down.y.min(d.cursor.y) - self.area.top())
+                            .w((d.down.x - d.cursor.x).abs())
+                            .h((d.down.y - d.cursor.y).abs())
+                            .border_1()
+                            .border_color(theme.accent)
+                            .bg(theme.accent.opacity(0.12)),
+                    );
+                }
+                _ => {}
+            }
+        }
         let weak = cx.weak_entity();
         let background = canvas(
             move |area, _, cx| {
@@ -521,7 +807,19 @@ impl Render for Whiteboard {
             .overflow_hidden()
             .track_focus(&self.focus)
             .bg(theme.bg)
-            .cursor_grab()
+            .when(self.space || self.tool == BoardTool::Pan, |b| b.cursor_grab())
+            .on_key_up(cx.listener(|this, e: &gpui::KeyUpEvent, _, cx| {
+                if matches!(e.keystroke.key.as_str(), " " | "space") {
+                    this.space = false;
+                    cx.notify();
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(|board, e, w, cx| board.down(None, e, w, cx)),
+            )
+            .on_mouse_up(MouseButton::Middle, cx.listener(Self::up))
+            .on_mouse_up_out(MouseButton::Middle, cx.listener(Self::up))
             .on_key_down(cx.listener(Self::key))
             .on_scroll(cx.listener(Self::scroll))
             .on_mouse_down(
@@ -533,6 +831,7 @@ impl Render for Whiteboard {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::up))
             .child(background.absolute().inset_0().size_full())
             .children(cards.into_iter().map(|(_, card)| card))
+            .children(marquee)
     }
 }
 
@@ -553,12 +852,31 @@ mod tests {
         }
     }
     #[test]
+    fn a_marquee_can_cross_a_corner_in_either_direction() {
+        let card = BoardCard {
+            id: 1,
+            extent: [100., 60.],
+            center: [-30., 100.],
+            title: "".into(),
+            text: "".into(),
+            color: 0,
+            image: None,
+            style: CardStyle::Box,
+        };
+        assert!(card.intersects([-90., 60.], [-77., 73.]));
+        assert!(card.intersects([-77., 73.], [-90., 60.]));
+        assert!(!card.intersects([-20., 131.], [0., 140.]));
+        assert!(!card.intersects([21., 99.], [30., 100.]));
+    }
+
+    #[test]
     fn fit_accounts_for_both_card_edges() {
         let cards = [-800., 400.].map(|x| BoardCard {
             id: 1,
             center: [x, 200.],
             title: "Example".into(),
             text: "".into(),
+            extent: CARD,
             style: CardStyle::Page,
             color: 0,
             image: None,

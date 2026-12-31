@@ -485,4 +485,4 @@ pub use wallet_balance::{WalletAccount, WalletBalance};
 pub use wallet_card::WalletCard;
 pub use wave_slider::{WakeSlider, WaveSlider};
 pub use wave_transition::{WavePalette, WaveSource, WaveTransition, WaveType};
-pub use whiteboard::{BoardCard, BoardEvent, CardStyle, Whiteboard};
+pub use whiteboard::{BoardCard, BoardEditor, BoardEvent, BoardTool, CardStyle, Whiteboard};

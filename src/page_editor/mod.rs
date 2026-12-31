@@ -609,6 +609,28 @@ impl PageEditor {
         self.menu.is_some() || self.focus.is_focused(window)
     }
 
+    /// Boundaries between whole rows, measured from the top of the displayed viewport.
+    /// A table or a row of columns can only be cut after its last block.
+    pub(crate) fn split_points(&self) -> Vec<(usize, Pixels)> {
+        let viewport = self.list.viewport_bounds();
+        let mut points = std::collections::BTreeMap::new();
+        for (&block, bounds) in &self.block_bounds {
+            if block >= self.blocks().len() {
+                continue;
+            }
+            let next = self.grid.blocks(self.grid.row(block)).end;
+            if next < self.blocks().len() {
+                let bottom = bounds.bottom() - viewport.top() + px(4.) * self.canvas_scale;
+                let edge = points.entry(next).or_insert(bottom);
+                *edge = (*edge).max(bottom);
+            }
+        }
+        points
+            .into_iter()
+            .filter(|(_, y)| *y > px(0.) && *y < viewport.size.height)
+            .collect()
+    }
+
     /// Start an edit at a window point in the rendered document.
     pub fn focus_at(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.focus(window, cx);

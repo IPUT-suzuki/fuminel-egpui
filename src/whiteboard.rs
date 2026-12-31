@@ -6,6 +6,10 @@
 //! Fuminel 用の部品。座標は画面の中心を基準にし、見えるカードだけを GPUI で組み立てる。
 
 mod drawing;
+mod elbow;
+mod transform;
+use elbow::Bend;
+use transform::Transform;
 mod geometry;
 mod paint;
 pub use paint::ink_color;
@@ -40,8 +44,8 @@ pub enum CardStyle {
     Box,
     /// A labelled pill.
     Round,
-    /// Computed bounds of a stroke.
-    Ink,
+    /// Computed frame of a stroke with its clockwise angle in degrees.
+    Ink(u16),
     /// Computed bounds of a connector.
     Wire,
     /// Computed bounds of grouped items.
@@ -107,9 +111,9 @@ pub enum BoardEditor {
 
 impl BoardCard {
     fn intersects(&self, a: BoardPoint, b: BoardPoint) -> bool {
+        let extent = self.outer_extent();
         (0..2).all(|i| {
-            self.center[i] + self.extent[i] * 0.5 >= a[i].min(b[i])
-                && self.center[i] - self.extent[i] * 0.5 <= a[i].max(b[i])
+            self.center[i] + extent[i] * 0.5 >= a[i].min(b[i]) && self.center[i] - extent[i] * 0.5 <= a[i].max(b[i])
         })
     }
 }
@@ -132,7 +136,9 @@ pub enum BoardEvent {
     Remove(Vec<u64>),
     /// A completed pen gesture.
     Draw(Stroke),
-    /// A new connector, or reattach one end of an existing connector.
+    /// A single stroke was resized or rotated.
+    Transform(u64, Stroke),
+    /// A new connector, an edited elbow, or a reattached endpoint.
     Connect(Option<u64>, Wire),
     /// A label was dragged along its connector.
     Label(u64, f64),
@@ -193,9 +199,10 @@ impl Camera {
         let mut lo = first.center;
         let mut hi = lo;
         for card in cards {
+            let extent = card.outer_extent();
             for i in 0..2 {
-                lo[i] = lo[i].min(card.center[i] - card.extent[i] * 0.5);
-                hi[i] = hi[i].max(card.center[i] + card.extent[i] * 0.5);
+                lo[i] = lo[i].min(card.center[i] - extent[i] * 0.5);
+                hi[i] = hi[i].max(card.center[i] + extent[i] * 0.5);
             }
         }
         let scale = |i: usize, margin: f64| (room[i] - margin).max(64.) / (hi[i] - lo[i]);
@@ -206,7 +213,25 @@ impl Camera {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Grip {
+    Ink(Transform),
+    End(usize),
+    Bend(Bend),
+}
+impl Grip {
+    fn cursor(self) -> gpui::CursorStyle {
+        match self {
+            Self::Ink(h) => h.cursor(),
+            Self::End(_) => gpui::CursorStyle::OpenHand,
+            Self::Bend(h) => h.cursor(),
+        }
+    }
+}
+
 enum Gesture {
+    Transform(u64, Transform, Stroke),
+    Bend(u64, Bend, Wire),
     Move(Option<u64>),
     Pan(BoardPoint),
     Marquee(BTreeSet<u64>),
@@ -220,6 +245,7 @@ struct Drag {
     mode: Gesture,
     down: Point<Pixels>,
     cursor: Point<Pixels>,
+    shift: bool,
 }
 impl Drag {
     fn delta(&self, zoom: f64) -> BoardPoint {
@@ -323,6 +349,13 @@ impl Whiteboard {
         });
         if self.cards == cards && self.links == links && self.drawing == drawing {
             return;
+        }
+        if matches!(
+            self.drag.as_ref().map(|d| &d.mode),
+            Some(Gesture::Transform(..) | Gesture::Bend(..) | Gesture::Connect { key: Some(_), .. })
+        ) {
+            // Never commit a stale preview over a newer scene.
+            self.drag = None;
         }
         self.drawing = drawing;
         self.cards = cards;
@@ -485,6 +518,7 @@ impl Whiteboard {
             Gesture::Ink(
                 Stroke {
                     points: vec![pos],
+                    rotation: 0,
                     brush: self.brush(self.tool == BoardTool::Highlighter),
                 },
                 None,
@@ -493,13 +527,15 @@ impl Whiteboard {
             Gesture::Erase(BTreeSet::new())
         } else if self.tool != BoardTool::Select {
             Gesture::Create(self.tool)
-        } else if let Some(handle) = self.handle(pos) {
+        } else if e.click_count != 2
+            && let Some(handle) = self.handle(pos)
+        {
             handle
         } else if e.click_count == 2 {
             if let Some(id) = id {
                 self.select(Some(id), cx);
                 self.selection_changed(cx);
-                if self.card(id).is_some_and(|c| c.style != CardStyle::Ink) {
+                if self.card(id).is_some_and(|c| !matches!(c.style, CardStyle::Ink(_))) {
                     cx.emit(BoardEvent::Open(id, Some(e.position)));
                 }
             } else {
@@ -532,21 +568,32 @@ impl Whiteboard {
             mode,
             down: e.position,
             cursor: e.position,
+            shift: e.modifiers.shift,
         });
         cx.notify();
+    }
+
+    fn current_grip(&self) -> Option<Grip> {
+        match self.drag.as_ref().map(|d| &d.mode) {
+            Some(Gesture::Transform(_, h, _)) => Some(Grip::Ink(*h)),
+            Some(Gesture::Bend(_, h, _)) => Some(Grip::Bend(*h)),
+            Some(_) => None,
+            None => self.pointer.and_then(|p| self.grip(p)),
+        }
     }
 
     fn moved(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         let pos = self.at(e.position);
         if !matches!(e.pressed_button, Some(MouseButton::Left | MouseButton::Middle)) {
             self.hover_cut(e.position.y, cx);
+            let last = self.pointer.replace(pos);
             if self.drag.take().is_some()
+                || (self.single().is_some() && last.and_then(|p| self.grip(p)) != self.grip(pos))
                 || matches!(
                     self.tool,
                     BoardTool::Connector | BoardTool::Pen | BoardTool::Highlighter | BoardTool::Eraser
                 )
             {
-                self.pointer = Some(pos);
                 cx.notify();
             }
             return;
@@ -564,6 +611,7 @@ impl Whiteboard {
         let pos = self.at(position);
         self.pointer = Some(pos);
         d.cursor = position;
+        d.shift = shift;
         let delta = d.delta(self.view.zoom);
         match &mut d.mode {
             Gesture::Pan(start) => self.view.center = offset(*start, delta, -1.),
@@ -583,6 +631,23 @@ impl Whiteboard {
             }
             Gesture::Ink(stroke, axis) => stroke.push(pos, axis, shift, self.view.zoom),
             Gesture::Erase(gone) => self.erase(previous, pos, gone),
+            Gesture::Transform(id, handle, preview) => {
+                if let Some(s) = self.stroke(*id) {
+                    *preview = s.transformed(*handle, self.at(d.down), pos, shift);
+                }
+            }
+            Gesture::Bend(id, handle, wire) => {
+                if let Some(original) = self.drawing.wires.get(id)
+                    && let Some(path) = original.path(&self.cards)
+                {
+                    let next = handle.moved(&path, delta, original.ends.map(|e| e.target().is_some()));
+                    if next == path {
+                        wire.manual_path.clone_from(&original.manual_path);
+                    } else {
+                        wire.manual_path = if next.len() >= 3 { next } else { vec![] };
+                    }
+                }
+            }
             Gesture::Connect { wire, end, .. } => {
                 let source = wire.ends[1 - *end];
                 wire.ends[*end] = if shift {
@@ -624,6 +689,12 @@ impl Whiteboard {
                 }
             }
             Gesture::Ink(stroke, _) => cx.emit(BoardEvent::Draw(stroke)),
+            Gesture::Transform(id, _, s) if d.down != d.cursor && self.stroke(id) != Some(&s) => {
+                cx.emit(BoardEvent::Transform(id, s));
+            }
+            Gesture::Bend(id, _, wire) if d.down != d.cursor && self.drawing.wires.get(&id) != Some(&wire) => {
+                cx.emit(BoardEvent::Connect(Some(id), wire));
+            }
             Gesture::Erase(gone) if !gone.is_empty() => cx.emit(BoardEvent::Remove(gone.into_iter().collect())),
             Gesture::Connect { key, wire, .. } => {
                 if d.down != d.cursor && wire.path(&self.cards).is_some_and(|p| p.len() > 1) {
@@ -761,6 +832,7 @@ impl Render for Whiteboard {
                 let _ = weak.update(cx, |_, cx| cx.notify());
             });
         }
+        let cursor = self.current_grip().map(Grip::cursor);
         let crosshair = matches!(
             self.tool,
             BoardTool::Pen | BoardTool::Highlighter | BoardTool::Eraser | BoardTool::Connector
@@ -831,6 +903,7 @@ impl Render for Whiteboard {
                 .when(!text && scale > 0.4, |face| face.shadow(theme.shadow_subtle.clone()))
                 .cursor_grab()
                 .when(crosshair, |b| b.cursor(gpui::CursorStyle::Crosshair))
+                .when_some(cursor, |b, style| b.cursor(style))
                 .hover(|f| f.border_color(theme.accent))
                 .on_mouse_down(
                     MouseButton::Left,
@@ -855,6 +928,7 @@ impl Render for Whiteboard {
                         .occlude()
                         .cursor_grab()
                         .when(crosshair, |b| b.cursor(gpui::CursorStyle::Crosshair))
+                        .when_some(cursor, |b, style| b.cursor(style))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |board, e, w, cx| board.down(Some(id), e, w, cx)),
@@ -1025,6 +1099,7 @@ impl Render for Whiteboard {
             .bg(theme.bg)
             .when(self.space || self.tool == BoardTool::Pan, |b| b.cursor_grab())
             .when(crosshair, |b| b.cursor(gpui::CursorStyle::Crosshair))
+            .when_some(cursor, |b, style| b.cursor(style))
             .on_key_up(cx.listener(|this, e: &gpui::KeyUpEvent, _, cx| {
                 if matches!(e.keystroke.key.as_str(), " " | "space") {
                     this.space = false;

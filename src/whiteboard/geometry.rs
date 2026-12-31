@@ -9,7 +9,7 @@ pub(super) fn distance(a: P, b: P) -> f64 {
 fn dot(a: P, b: P) -> f64 {
     a[0] * b[0] + a[1] * b[1]
 }
-fn minus(a: P, b: P) -> P {
+pub(super) fn minus(a: P, b: P) -> P {
     offset(a, b, -1.)
 }
 fn segment(p: P, a: P, b: P) -> f64 {
@@ -83,6 +83,25 @@ pub(super) fn bounds(id: u64, style: CardStyle, path: &[P], pad: f64) -> BoardCa
 
 const SIDES: [P; 4] = [[1., 0.], [0., 1.], [-1., 0.], [0., -1.]];
 impl BoardCard {
+    fn angle(&self) -> f64 {
+        match self.style {
+            CardStyle::Ink(angle) => angle.into(),
+            _ => 0.,
+        }
+    }
+    pub(super) fn outer_extent(&self) -> P {
+        if self.angle() == 0. {
+            return self.extent;
+        }
+        let (sin, cos) = transform::sin_cos(self.angle());
+        std::array::from_fn(|i| self.extent[i] * cos.abs() + self.extent[1 - i] * sin.abs())
+    }
+    fn world(&self, p: P) -> P {
+        if self.angle() == 0. {
+            return p;
+        }
+        offset(self.center, transform::rotate(self.angle())(minus(p, self.center)), 1.)
+    }
     pub(super) fn corners(&self) -> [P; 5] {
         let [x, y] = self.center;
         let [a, b] = self.extent.map(|n| n / 2.);
@@ -93,13 +112,14 @@ impl BoardCard {
             [x - a, y + b],
             [x - a, y - b],
         ]
+        .map(|p| self.world(p))
     }
     pub(super) fn port(&self, side: u8) -> P {
         let normal = SIDES[side as usize % 4];
-        [
+        self.world([
             self.center[0] + normal[0] * self.extent[0] / 2.,
             self.center[1] + normal[1] * self.extent[1] / 2.,
-        ]
+        ])
     }
     fn nearest(&self, p: P) -> u8 {
         (0..4)
@@ -107,6 +127,14 @@ impl BoardCard {
             .unwrap_or(0)
     }
     pub(super) fn anchor(&self, p: P, r: f64) -> Anchor {
+        if self.angle() != 0. {
+            let local = offset(self.center, transform::rotate(-self.angle())(minus(p, self.center)), 1.);
+            let unrotated = BoardCard {
+                style: CardStyle::Ink(0),
+                ..self.clone()
+            };
+            return unrotated.anchor(local, r);
+        }
         let side = self.nearest(p);
         let port = self.port(side);
         // At a port snap to the middle. The rest of the border is also a valid fixed target.
@@ -156,12 +184,12 @@ impl Anchor {
                     } else {
                         [0., (ratio[1] - 0.5).signum()]
                     };
-                    return Some((pos, normal));
+                    return Some((card.world(pos), transform::rotate(card.angle())(normal)));
                 }
                 let Some(side) = toward.map(|p| card.nearest(p)) else {
                     return Some((card.center, [0.; 2]));
                 };
-                Some((card.port(side), SIDES[side as usize]))
+                Some((card.port(side), transform::rotate(card.angle())(SIDES[side as usize])))
             }
         }
     }
@@ -192,7 +220,20 @@ impl Wire {
         let mut points = vec![a];
         match self.style.route {
             Route::Straight => {}
+            Route::Elbow if self.manual_path.len() >= 3 => {
+                return Some(elbow::reattach(&self.manual_path, a, b));
+            }
             Route::Elbow => {
+                // Curves leave a rotated edge along its normal. Elbows use the
+                // closest cardinal direction to keep every leg orthogonal.
+                let cardinal = |[x, y]: P| {
+                    if x.abs() > y.abs() {
+                        [x.signum(), 0.]
+                    } else {
+                        [0., y.signum()]
+                    }
+                };
+                let [na, nb] = [na, nb].map(cardinal);
                 let bend = |a: P, b: P, axis: usize, points: &mut Vec<P>| {
                     let mut p = a;
                     p[axis] = (a[axis] + b[axis]) / 2.;
@@ -242,6 +283,9 @@ impl Wire {
             }
         }
         points.push(b);
+        if self.style.route == Route::Elbow {
+            return Some(elbow::simplify(points));
+        }
         points.dedup();
         Some(points)
     }
@@ -263,6 +307,7 @@ mod tests {
         let mut wire = Wire {
             ends: [Anchor::Bound(1, None), Anchor::Free([200., 80.])],
             style: WireStyle::default(),
+            manual_path: vec![],
             label: "".into(),
             fraction: 0.5,
         };
@@ -275,6 +320,30 @@ mod tests {
         assert_eq!(p[0], [300., 100.]);
         assert!(p.windows(2).all(|s| s[0][0] == s[1][0] || s[0][1] == s[1][1]));
         assert!(wire.path(&[]).is_none());
+    }
+    #[test]
+    fn fixed_port_turns_with_the_stroke_and_elbows_stay_orthogonal() {
+        let card = bounds(1, CardStyle::Ink(90), &[[0., 0.], [100., 60.]], 0.);
+        let source = card.anchor([50., 80.], 8.);
+        assert_eq!(source, Anchor::Bound(1, Some([1., 0.5])));
+        let wire = Wire {
+            ends: [source, Anchor::Free([200., 150.])],
+            style: WireStyle {
+                route: Route::Elbow,
+                ..WireStyle::default()
+            },
+            manual_path: vec![],
+            label: "".into(),
+            fraction: 0.5,
+        };
+        for angle in [0, 30, 90, 175, 270] {
+            let mut card = card.clone();
+            card.style = CardStyle::Ink(angle);
+            let port = card.port(0);
+            let path = wire.path(&[card]).unwrap();
+            assert_eq!(path[0], port);
+            assert!(path.windows(2).all(|s| s[0][0] == s[1][0] || s[0][1] == s[1][1]));
+        }
     }
     #[test]
     fn label_follows_distance_on_a_bent_path() {

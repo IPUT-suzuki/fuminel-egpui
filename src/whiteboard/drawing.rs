@@ -18,6 +18,8 @@ pub struct Brush {
 pub struct Stroke {
     /// Includes a single point for a dot.
     pub points: Vec<BoardPoint>,
+    /// Clockwise degrees about the centre of the unrotated samples.
+    pub rotation: u16,
     /// Stroke appearance.
     pub brush: Brush,
 }
@@ -92,6 +94,8 @@ impl Default for WireStyle {
 pub struct Wire {
     /// Source and destination.
     pub ends: [Anchor; 2],
+    /// Last edited orthogonal route including both ends. Empty for automatic routing.
+    pub manual_path: Vec<BoardPoint>,
     /// Appearance of the line and both tips.
     pub style: WireStyle,
     /// Text displayed at the midpoint.
@@ -135,9 +139,13 @@ impl Drawing {
     pub(super) fn extend(&self, cards: &mut Vec<BoardCard>) {
         for (id, s) in &self.strokes {
             if !s.points.is_empty() {
-                cards.push(bounds(*id, CardStyle::Ink, &s.points, f64::from(s.brush.width) / 2.));
+                cards.push(s.card(*id));
             }
         }
+        self.extend_connections(cards);
+    }
+
+    pub(super) fn extend_connections(&self, cards: &mut Vec<BoardCard>) {
         // Group anchors are resolved from their contents before attached wires are added.
         let n = cards.len();
         cards.extend(self.groups(cards));
@@ -326,7 +334,7 @@ impl Whiteboard {
         }
         let r = 5. / self.view.zoom;
         for (id, s) in self.drawing.strokes.iter().rev() {
-            if hits(&s.points, p, p, r + f64::from(s.brush.width) / 2.) {
+            if s.intersects(p, p, r) {
                 return Some(*id);
             }
         }
@@ -342,7 +350,7 @@ impl Whiteboard {
     }
     pub(super) fn erase(&self, a: BoardPoint, b: BoardPoint, gone: &mut BTreeSet<u64>) {
         for (id, s) in &self.drawing.strokes {
-            if hits(&s.points, a, b, 2. / self.view.zoom + f64::from(s.brush.width) / 2.) {
+            if s.intersects(a, b, 2. / self.view.zoom) {
                 gone.insert(*id);
             }
         }
@@ -377,18 +385,44 @@ impl Whiteboard {
             })
             .map_or(Anchor::Free(p), |c| c.anchor(p, 8. / self.view.zoom))
     }
-    pub(super) fn handle(&self, p: BoardPoint) -> Option<Gesture> {
+    pub(super) fn stroke(&self, id: u64) -> Option<&Stroke> {
+        self.drawing.strokes.iter().find(|(key, _)| *key == id).map(|(_, s)| s)
+    }
+    pub(super) fn grip(&self, p: BoardPoint) -> Option<Grip> {
+        if self.tool != BoardTool::Select || self.space || self.editing.is_some() {
+            return None;
+        }
         let id = self.single()?;
+        let zoom = self.view.zoom;
+        if matches!(self.card(id)?.style, CardStyle::Ink(_)) {
+            return self.stroke(id)?.grip(p, zoom).map(Grip::Ink);
+        }
         let wire = self.drawing.wires.get(&id)?;
         let path = wire.path(&self.cards)?;
-        [*path.first()?, *path.last()?]
+        if let Some(end) = [*path.first()?, *path.last()?]
             .iter()
-            .position(|&point| distance(point, p) * self.view.zoom < 10.)
-            .map(|end| Gesture::Connect {
+            .position(|&point| distance(point, p) * zoom < 10.)
+        {
+            return Some(Grip::End(end));
+        }
+        wire.grips(&path, zoom)
+            .into_iter()
+            .map(|(bend, at)| (bend, distance(at, p) * zoom))
+            .filter(|(_, gap)| *gap < 8.)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(bend, _)| Grip::Bend(bend))
+    }
+    pub(super) fn handle(&self, p: BoardPoint) -> Option<Gesture> {
+        let id = self.single()?;
+        match self.grip(p)? {
+            Grip::Ink(h) => Some(Gesture::Transform(id, h, self.stroke(id)?.clone())),
+            Grip::End(end) => Some(Gesture::Connect {
                 key: Some(id),
-                wire: wire.clone(),
+                wire: self.drawing.wires.get(&id)?.clone(),
                 end,
-            })
+            }),
+            Grip::Bend(h) => Some(Gesture::Bend(id, h, self.drawing.wires.get(&id)?.clone())),
+        }
     }
     /// Start a connector which follows the pointer until the next click or Escape.
     pub fn quick_connect(&mut self, id: u64, cx: &mut Context<Self>) {
@@ -404,18 +438,19 @@ impl Whiteboard {
     pub(super) fn new_wire(&self, source: Anchor, target: Anchor) -> Wire {
         Wire {
             ends: [source, target],
+            manual_path: vec![],
             style: self.wire_style,
             label: "".into(),
             fraction: 0.5,
         }
     }
 }
-fn label_hit(w: &Wire, m: BoardPoint, p: BoardPoint, scale: f64) -> bool {
+pub(super) fn label_hit(w: &Wire, m: BoardPoint, p: BoardPoint, scale: f64) -> bool {
     ((p[0] - m[0]) * scale).abs() < (w.label.chars().count() as f64 * 7. + 8.).min(140.)
         && ((p[1] - m[1]) * scale).abs() < 14.
 }
 impl CardStyle {
     pub(super) fn graphic(self) -> bool {
-        matches!(self, Self::Wire | Self::Ink | Self::Group)
+        matches!(self, Self::Wire | Self::Ink(_) | Self::Group)
     }
 }

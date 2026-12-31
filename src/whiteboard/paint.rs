@@ -129,8 +129,31 @@ impl Whiteboard {
         let mut paths = vec![];
         let mut handles = vec![];
         let mut ports = vec![];
+        let mut bends = vec![];
+        let mut corners = vec![];
+        let mut frames = vec![];
+        let ink_frame = |c: &BoardCard| Line {
+            path: c.corners().to_vec(),
+            width: 1. / view.zoom,
+            color: theme.accent.opacity(0.8),
+            dashed: false,
+            tips: [Tip::None; 2],
+            smooth: false,
+        };
         let mut cards = std::borrow::Cow::Borrowed(self.cards.as_slice());
         let drag = self.drag.as_ref();
+        let transforming = match drag.map(|d| &d.mode) {
+            Some(Gesture::Transform(id, _, s)) => {
+                let cards = cards.to_mut();
+                cards.retain(|c| !matches!(c.style, CardStyle::Wire | CardStyle::Group));
+                if let Some(card) = cards.iter_mut().find(|c| c.id == *id) {
+                    *card = s.card(*id);
+                }
+                self.drawing.extend_connections(cards);
+                Some((*id, s))
+            }
+            _ => None,
+        };
         let delta = drag
             .filter(|d| matches!(d.mode, Gesture::Move(_)))
             .map(|d| d.delta(view.zoom));
@@ -158,9 +181,49 @@ impl Whiteboard {
                 .into_any_element()
         };
         for c in cards.iter() {
-            if (matches!(c.style, CardStyle::Ink | CardStyle::Group) && self.selected.contains(&c.id))
-                || (c.style == CardStyle::Group
-                    && self.selected.iter().any(|k| self.drawing.parents.get(k) == Some(&c.id)))
+            if matches!(c.style, CardStyle::Ink(_)) && self.selected.contains(&c.id) {
+                frames.push(ink_frame(c));
+                if self.single() == Some(c.id) {
+                    if let Some(Drag {
+                        mode: Gesture::Transform(_, Transform::Resize(side, angle), _),
+                        shift: true,
+                        ..
+                    }) = drag
+                        && !side.contains(&0.)
+                        && let Some(original) = self.card(c.id)
+                    {
+                        let rotate = transform::rotate((*angle).into());
+                        let dir = rotate(*side);
+                        let corner = rotate(std::array::from_fn(|i| side[i] * c.extent[i] * 0.5));
+                        let p = local(offset(c.center, corner, 1.));
+                        let percent = 100. * c.extent[0] / original.extent[0];
+                        elements.push(
+                            div()
+                                .absolute()
+                                .left(p.x + px(if dir[0] < 0. { -68. } else { 20. }))
+                                .top(p.y + px(if dir[1] < 0. { -44. } else { 20. }))
+                                .w(px(48.))
+                                .line_height(px(24.))
+                                .text_size(px(12.))
+                                .text_color(theme.text_secondary)
+                                .child(format!("{percent:.0}%"))
+                                .into_any_element(),
+                        );
+                    }
+                    let [a, b, d, e, _] = c.corners();
+                    let mid = |x, y| offset(x, y, 1.).map(|v| v / 2.);
+                    // Adjacent handles overlap on very thin pen strokes.
+                    match c.extent.map(|v| v * view.zoom < 12.) {
+                        [true, true] => corners.push(c.center),
+                        [true, false] => corners.extend([mid(a, b), mid(d, e)]),
+                        [false, true] => corners.extend([mid(a, e), mid(b, d)]),
+                        [false, false] => corners.extend([a, b, d, e]),
+                    }
+                }
+            }
+            if c.style == CardStyle::Group
+                && (self.selected.contains(&c.id)
+                    || self.selected.iter().any(|k| self.drawing.parents.get(k) == Some(&c.id)))
             {
                 elements.push(outline(c, self.selected.contains(&c.id)));
             }
@@ -186,6 +249,7 @@ impl Whiteboard {
             }
         }
         let pending = match drag.map(|d| &d.mode) {
+            Some(Gesture::Bend(id, _, wire)) => Some((Some(*id), wire.clone())),
             Some(Gesture::Connect { key, wire, .. }) => Some((*key, wire.clone())),
             _ => self
                 .quick
@@ -202,7 +266,11 @@ impl Whiteboard {
             if let Some(id) = anchor.target()
                 && let Some(c) = cards.iter().find(|c| c.id == id)
             {
-                elements.push(outline(c, true));
+                if matches!(c.style, CardStyle::Ink(_)) {
+                    frames.push(ink_frame(c));
+                } else {
+                    elements.push(outline(c, true));
+                }
                 ports.extend((0..4).map(|i| c.port(i)));
             }
         }
@@ -219,6 +287,9 @@ impl Whiteboard {
             if let Some(by) = delta
                 && key.is_some_and(|id| self.movable(id))
             {
+                for p in &mut wire.manual_path {
+                    *p = offset(*p, by, 1.);
+                }
                 for end in &mut wire.ends {
                     if let Anchor::Free(p) = end {
                         *p = offset(*p, by, 1.);
@@ -231,6 +302,9 @@ impl Whiteboard {
             let width = f64::from(wire.style.width);
             if selected {
                 handles.extend([path[0], path[path.len() - 1]]);
+                if key.is_some() && key == self.single() && self.editing.is_none() {
+                    bends.extend(wire.grips(&path, view.zoom));
+                }
                 paths.push(Line {
                     path: path.clone(),
                     width: width + 5. / view.zoom,
@@ -287,7 +361,7 @@ impl Whiteboard {
         let max = self.at(self.area.bottom_right());
         let visible: BTreeSet<_> = cards
             .iter()
-            .filter(|c| c.style == CardStyle::Ink && c.intersects(min, max))
+            .filter(|c| matches!(c.style, CardStyle::Ink(_)) && c.intersects(min, max))
             .map(|c| c.id)
             .collect();
         let preview = drag.and_then(|d| {
@@ -304,6 +378,7 @@ impl Whiteboard {
             let by = delta
                 .filter(|_| key.is_some_and(|id| self.picked(id)))
                 .unwrap_or_default();
+            let s = transforming.filter(|(id, _)| Some(*id) == key).map_or(s, |(_, s)| s);
             let mut color = ink_color(&theme, s.brush.color);
             if s.brush.marker {
                 color = color.opacity(0.4);
@@ -312,13 +387,28 @@ impl Whiteboard {
                 color = color.opacity(0.3);
             }
             paths.push(Line {
-                path: s.points.iter().map(|&p| offset(p, by, 1.)).collect(),
+                path: s.projected(by),
                 width: s.brush.width.into(),
                 color,
                 dashed: false,
                 tips: [Tip::None; 2],
                 smooth: true,
             });
+        }
+        paths.extend(frames);
+        if self.current_grip() == Some(Grip::Ink(Transform::Rotate))
+            && let Some(pos) = self.pointer.map(local)
+        {
+            elements.push(
+                div()
+                    .absolute()
+                    .left(pos.x + px(10.))
+                    .top(pos.y - px(25.))
+                    .rounded_full()
+                    .bg(theme.surface)
+                    .child(Icon::new(IconName::RotateCw).size(px(16.)).color(theme.accent))
+                    .into_any_element(),
+            );
         }
         let cursor = self.pointer.and_then(|p| match self.tool {
             BoardTool::Eraser => Some((p, px(12.), theme.text_muted)),
@@ -343,6 +433,29 @@ impl Whiteboard {
                     }
                     for p in ports {
                         dot(w, center + view.screen(p), px(7.), theme.accent);
+                    }
+                    for (bend, at) in bends {
+                        let p = center + view.screen(at);
+                        match bend {
+                            Bend::Corner(_) => {
+                                dot(w, p, px(10.), theme.accent);
+                                dot(w, p, px(6.), theme.surface);
+                            }
+                            Bend::Segment(_, axis) => {
+                                let (x, y) = if axis == 0 { (3., 7.) } else { (7., 3.) };
+                                for (extra, color) in [(1.5, theme.accent), (0., theme.surface)] {
+                                    let d = point(px(x + extra), px(y + extra));
+                                    w.paint_quad(
+                                        fill(Bounds::new(p - d, size(d.x * 2., d.y * 2.)), color)
+                                            .corner_radii(px(3. + extra)),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    for p in corners {
+                        dot(w, center + view.screen(p), px(12.), theme.accent);
+                        dot(w, center + view.screen(p), px(8.), theme.surface);
                     }
                     for p in handles {
                         dot(w, center + view.screen(p), px(11.), theme.accent);

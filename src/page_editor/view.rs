@@ -91,8 +91,8 @@ impl PageEditor {
             .map_or((px(0.), px(0.)), |frame| (frame.left, frame.width));
         let frame = Frame {
             font: style.font(),
-            size: style.font_size.to_pixels(rem),
-            line_height: style.line_height_in_pixels(rem),
+            size: style.font_size.to_pixels(rem) * self.canvas_scale,
+            line_height: style.line_height_in_pixels(rem) * self.canvas_scale,
             color: style.color,
             left,
             width,
@@ -115,8 +115,12 @@ impl PageEditor {
             move |bounds, window, cx| {
                 measured.update(cx, |this, _| {
                     this.drop_area = Some(window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal));
-                    let room = bounds.size.width - GUTTER * 2.;
-                    let width = this.max_width.map_or(room, |most| most.min(room)).max(px(1.)).floor();
+                    let room = bounds.size.width - GUTTER * (2. * this.canvas_scale);
+                    let width = this
+                        .max_width
+                        .map_or(room, |most| (most * this.canvas_scale).min(room))
+                        .max(px(1.))
+                        .floor();
                     if let Some(frame) = &mut this.frame {
                         frame.width = width;
                         frame.left = bounds.left() + ((bounds.size.width - width) / 2.).floor();
@@ -151,7 +155,7 @@ impl PageEditor {
     /// The room above and below a row that is of the page. The rows at its ends have it: that of the list would not scroll.
     pub(super) fn padding_of(&self, block: usize) -> (Pixels, Pixels) {
         let (top, bottom) = if self.embedded {
-            (px(12.), px(12.))
+            (px(12.) * self.canvas_scale, px(12.) * self.canvas_scale)
         } else {
             self.padding
         };
@@ -368,7 +372,7 @@ impl PageEditor {
                 .flex()
                 .items_center()
         };
-        let mut above = px(2.);
+        let mut above = px(2.) * self.canvas_scale;
         let contents = match &row.kind {
             BlockKind::Text => field(Field::Text).into_any_element(),
             BlockKind::Heading(level) => {
@@ -563,11 +567,11 @@ impl PageEditor {
             super::grid::margins(row)
         } else {
             (
-                GUTTER,
+                GUTTER * self.canvas_scale,
                 if self.pair(self.grid.row(block)).is_some() {
                     px(0.)
                 } else {
-                    GUTTER
+                    GUTTER * self.canvas_scale
                 },
             )
         };
@@ -584,7 +588,7 @@ impl PageEditor {
             .pl(left)
             .pr(right)
             .pt(above)
-            .pb(px(2.))
+            .pb(px(2.) * self.canvas_scale)
             .child(
                 canvas(
                     move |bounds, _, cx| {

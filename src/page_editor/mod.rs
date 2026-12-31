@@ -214,6 +214,7 @@ pub struct PageEditor {
     markdown: Option<MarkdownLabels>,
     local_only: bool,
     embedded: bool,
+    canvas_scale: f32,
     title: Option<gpui::Entity<crate::TextInput>>,
     /// Parsed rows for clients of the live editor. Only changed rows need parsing.
     live_blocks: Vec<Block>,
@@ -323,6 +324,7 @@ impl PageEditor {
             markdown: None,
             local_only: false,
             embedded: false,
+            canvas_scale: 1.,
             title: None,
             live_blocks: Vec::new(),
             hint_editing: false,
@@ -631,8 +633,21 @@ impl PageEditor {
     /// Hide the document header while editing the note in a canvas.
     pub fn set_embedded(&mut self, embedded: bool, cx: &mut Context<Self>) {
         self.embedded = embedded;
+        if !embedded {
+            self.canvas_scale = 1.;
+        }
         self.frame = None;
+        self.list.remeasure();
         cx.notify();
+    }
+
+    /// Match the canvas scale without changing the document's own text style.
+    pub(crate) fn set_canvas_scale(&mut self, scale: f32, cx: &mut Context<Self>) {
+        if self.canvas_scale != scale {
+            self.canvas_scale = scale;
+            self.list.remeasure();
+            cx.notify();
+        }
     }
 
     /// Add a section at the end, independently of the current cursor. Undo removes the entire insertion.

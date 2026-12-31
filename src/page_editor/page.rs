@@ -132,6 +132,7 @@ struct Marked {
 
 pub(super) struct Page {
     pub(super) live: bool,
+    pub(super) slot_percent: Option<fn(&str) -> Option<u8>>,
     pub(super) image_sizes: &'static [super::ImageSize],
     /// Never empty.
     blocks: Vec<Block>,
@@ -153,6 +154,7 @@ impl Page {
         Self {
             live: false,
             image_sizes: &[],
+            slot_percent: None,
             blocks: vec![Block::default()],
             selection: Pos::text(0, 0).into(),
             marked: None,
@@ -1188,12 +1190,17 @@ impl Page {
         }
     }
 
-    pub fn empty_frame(&self, key: &str) -> Option<super::ImageSize> {
-        self.image_sizes.iter().copied().find(|frame| frame.suffix == key)
+    pub fn empty_width(&self, key: &str) -> Option<u8> {
+        self.slot_percent.and_then(|percent| percent(key)).or_else(|| {
+            self.image_sizes
+                .iter()
+                .find(|frame| frame.suffix == key)
+                .map(|frame| frame.percent)
+        })
     }
 
     fn placeholder(&self, key: &str) -> bool {
-        key.is_empty() || self.empty_frame(key).is_some()
+        key.is_empty() || self.empty_width(key).is_some()
     }
 
     pub fn is_empty_image(&self, block: usize) -> bool {
@@ -1213,7 +1220,7 @@ impl Page {
 
     /// The row can have moved or been replaced while the menu or picker was open.
     pub fn replace_image(&mut self, block: usize, expected: &str, key: String) {
-        if !key.is_empty()
+        if (!key.is_empty() || self.placeholder(expected))
             && key != expected
             && matches!(self.blocks.get(block).map(|row| &row.kind), Some(BlockKind::Image { key }) if key == expected)
         {

@@ -67,6 +67,7 @@ impl Render for PageEditor {
             .children(self.render_slash(window, cx))
             .children(self.render_menu(cx))
             .children(self.render_preview(window, cx))
+            .children(self.render_crop(window, cx))
     }
 }
 
@@ -477,20 +478,20 @@ impl PageEditor {
             }
             BlockKind::Image { key } => {
                 above = px(8.);
+                let shown = self
+                    .picture_drag
+                    .as_ref()
+                    .filter(|drag| drag.block == block)
+                    .map_or(key.as_str(), |drag| drag.preview.as_str());
                 let image = if self.page.is_empty_image(block) {
                     let width = self
                         .page
-                        .empty_frame(key)
-                        .map_or(frame.width, |preset| frame.width * (f32::from(preset.percent) / 100.));
+                        .empty_width(shown)
+                        .map_or(frame.width, |percent| frame.width * (f32::from(percent) / 100.));
                     let slot = self.empty_image(block, gpui::size(width, px(108.)), cx);
-                    Some(div().w_full().flex().justify_center().child(slot).into_any_element())
+                    Some(self.picture_frame(block, key, width, slot, None, cx))
                 } else if let Some(draw) = &self.picture {
-                    let shown = self
-                        .picture_drag
-                        .as_ref()
-                        .filter(|drag| drag.block == block)
-                        .map_or(key.as_str(), |drag| drag.preview.as_str());
-                    let image = draw(shown, Some(frame.width), window, cx);
+                    let image = draw(shown, super::PictureView::Inline(frame.width), window, cx);
                     Some(self.render_picture(block, key, image, cx))
                 } else {
                     self.image.as_ref().map(|draw| draw(key, window, cx))

@@ -1,7 +1,10 @@
 //! A picture opens without moving the caret. Changing its layout is an ordinary undoable row edit.
 
 use super::*;
-use crate::{Dialog, page_editor::PageImage};
+use crate::{
+    Dialog, IconButton,
+    page_editor::{CropArea, PageImage, PictureView},
+};
 
 impl PageEditor {
     pub(super) fn render_picture(
@@ -11,8 +14,7 @@ impl PageEditor {
         image: PageImage,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let key = key.to_owned();
-        let preview = key.clone();
+        let preview = key.to_owned();
         let width = image.width;
         let picture = div()
             .id(("picture", block))
@@ -24,31 +26,67 @@ impl PageEditor {
                 cx.notify();
             }))
             .child(image.content);
+        self.picture_frame(block, key, width, picture.into_any_element(), image.crop, cx)
+    }
+
+    pub(super) fn picture_frame(
+        &self,
+        block: usize,
+        key: &str,
+        width: Pixels,
+        picture: AnyElement,
+        crop: Option<CropArea>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let key = key.to_owned();
         let mut row = div().relative().w(width).group("page-picture").child(picture);
         if !self.read_only
             && let Some(sizing) = self.picture_sizing
             && (sizing.percent)(&key).is_some()
         {
             let held = self.picture_drag.as_ref().is_some_and(|drag| drag.block == block);
-            if let Some(frame) = self.block_frame(block) {
-                let percent = picture_percent(width, frame.width);
-                row = row.child(
+            let shown = self
+                .picture_drag
+                .as_ref()
+                .filter(|drag| drag.block == block)
+                .map_or(key.as_str(), |drag| drag.preview.as_str());
+            let percent = (sizing.percent)(shown).unwrap_or_default();
+            let crop = crop.filter(|_| self.apply_crop.is_some() && !held);
+            let mut tools = div()
+                .absolute()
+                .top(px(6.))
+                .right(px(20.))
+                .flex()
+                .items_center()
+                .rounded(px(6.))
+                .bg(gpui::black().opacity(0.68))
+                .when(!held, |bar| {
+                    bar.opacity(0.).group_hover("page-picture", |bar| bar.opacity(1.))
+                });
+            if width >= px(110.) || crop.is_none() {
+                tools = tools.child(
                     div()
-                        .absolute()
-                        .top(px(6.))
-                        .right(px(20.))
-                        .rounded(px(5.))
                         .px(px(6.))
-                        .py(px(2.))
-                        .bg(gpui::black().opacity(0.6))
+                        .py(px(3.))
                         .text_color(gpui::white())
                         .text_size(px(12.))
-                        .when(!held, |label| {
-                            label.opacity(0.).group_hover("page-picture", |label| label.opacity(1.))
-                        })
                         .child(format!("{percent}%")),
                 );
             }
+            if let Some(area) = crop {
+                let key = key.clone();
+                tools = tools.child(
+                    IconButton::new(
+                        ("crop-image", block),
+                        Icon::new(IconName::Scissors),
+                        PageWords::get(cx).crop_image,
+                    )
+                    .keep_focus(true)
+                    .color(gpui::white())
+                    .on_click(cx.listener(move |editor, _, _, cx| editor.start_crop(block, key.clone(), area, cx))),
+                );
+            }
+            row = row.child(tools);
             for left in [true, false] {
                 let key = key.clone();
                 let grip = div()
@@ -122,11 +160,7 @@ impl PageEditor {
 
     pub(in crate::page_editor) fn resize_picture_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
         let block = self.page.head().block;
-        if self.read_only
-            || self.page.is_composing()
-            || self.page.is_empty_image(block)
-            || !self.page.selection().is_empty()
-        {
+        if self.read_only || self.page.is_composing() || !self.page.selection().is_empty() {
             return false;
         }
         let BlockKind::Image { key: current } = &self.page.blocks()[block].kind else {
@@ -153,7 +187,7 @@ impl PageEditor {
     pub(super) fn render_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Dialog> {
         let draw = self.picture.as_ref()?;
         let picture = self.preview.as_ref().map(|key| {
-            let image = draw(key, None, window, cx);
+            let image = draw(key, PictureView::Preview, window, cx);
             div()
                 .id("full-picture")
                 .relative()

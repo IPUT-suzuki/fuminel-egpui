@@ -70,6 +70,7 @@
 //!   need no bold font.
 
 mod content;
+mod crop;
 mod diff;
 mod element;
 mod grid;
@@ -93,6 +94,7 @@ use gpui::{
 use crate::text_input::BLINK;
 
 pub use content::{Block, BlockKind, Line, LineColor, LineStyle, PageColumn};
+pub use crop::{CropArea, PictureView};
 pub use view::MarkdownLabels;
 pub use words::PageWords;
 
@@ -137,6 +139,10 @@ pub struct PageImage {
     pub content: AnyElement,
     /// Width of the clickable area, excluding any empty space to the right.
     pub width: Pixels,
+    /// Height of the displayed image.
+    pub height: Pixels,
+    /// Stored crop in the original picture. None disables cropping (e.g. while loading).
+    pub crop: Option<CropArea>,
 }
 
 /// Rewrites display metadata only. The underlying image stays the same.
@@ -158,7 +164,7 @@ struct PictureDrag {
     preview: String,
 }
 
-type Picture = Rc<dyn Fn(&str, Option<Pixels>, &mut Window, &mut App) -> PageImage>;
+type Picture = Rc<dyn Fn(&str, PictureView, &mut Window, &mut App) -> PageImage>;
 
 /// Rows held by the handle of one.
 struct Grip {
@@ -210,6 +216,8 @@ pub struct PageEditor {
     image: Option<DrawImage>,
     picture: Option<Picture>,
     picture_sizing: Option<PictureSizing>,
+    crop: Option<crop::CropEditor>,
+    apply_crop: Option<fn(&str, CropArea) -> String>,
     preview: Option<String>,
     /// A file picker can return after the cursor or the rows have moved.
     image_request: u64,
@@ -312,6 +320,8 @@ impl PageEditor {
             image: None,
             picture: None,
             picture_sizing: None,
+            crop: None,
+            apply_crop: None,
             preview: None,
             image_request: 0,
             image_slot: None,
@@ -404,11 +414,22 @@ impl PageEditor {
         self
     }
 
-    /// Draw a picture that can be opened and resized. The width is the available space in the row,
-    /// or None to show the full picture in a dialog. Takes precedence over [Self::image].
+    /// Recognize resized empty slots even when their width is between menu presets.
+    pub fn image_slots(mut self, percent: fn(&str) -> Option<u8>) -> Self {
+        self.page.slot_percent = Some(percent);
+        self
+    }
+
+    /// Enable non-destructive cropping. Return the updated display key for this occurrence.
+    pub fn image_cropping(mut self, apply: fn(&str, CropArea) -> String) -> Self {
+        self.apply_crop = Some(apply);
+        self
+    }
+
+    /// Draw an interactive picture for the given view. Takes precedence over [Self::image].
     pub fn interactive_image(
         mut self,
-        draw: impl Fn(&str, Option<Pixels>, &mut Window, &mut App) -> PageImage + 'static,
+        draw: impl Fn(&str, PictureView, &mut Window, &mut App) -> PageImage + 'static,
     ) -> Self {
         self.picture = Some(Rc::new(draw));
         self
@@ -508,6 +529,8 @@ impl PageEditor {
         if self.read_only != read_only {
             self.commit(cx);
             self.read_only = read_only;
+            self.crop = None;
+            self.picture_drag = None;
             self.resizing = None;
             if self.sizing_part.take().is_some()
                 && let Some(frame) = &self.frame
@@ -609,6 +632,7 @@ impl PageEditor {
         if self.read_only
             || self.page.is_composing()
             || self.preview.is_some()
+            || self.crop.is_some()
             || self.menu.is_some()
             || !self.focus.is_rendered(window)
         {
@@ -773,6 +797,13 @@ impl PageEditor {
         let changes = self.page.take_changes();
         if !changes.is_empty() {
             self.picture_drag = None;
+            if self.crop.as_ref().is_some_and(|crop| {
+                changes.iter().any(|(range, count)| {
+                    range.contains(&crop.block) || (range.start <= crop.block && range.len() != *count)
+                })
+            }) {
+                self.crop = None;
+            }
         }
         if self.page.live && !changes.is_empty() {
             // Changes are sequential, so only the final ranges are safe to read after several splices.

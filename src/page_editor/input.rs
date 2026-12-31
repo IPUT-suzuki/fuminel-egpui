@@ -106,7 +106,7 @@ impl PageEditor {
     }
 
     pub(super) fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.preview.is_some() {
+        if self.preview.is_some() || self.crop.is_some() {
             return;
         }
         let keystroke = &event.keystroke;
@@ -580,6 +580,12 @@ impl PageEditor {
 
     /// The mouse moved anywhere in the window.
     pub(super) fn mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if let Some(crop) = &mut self.crop {
+            if crop.drag_to(event) {
+                cx.notify();
+            }
+            return;
+        }
         if self.picture_drag.is_some() {
             self.drag_picture(event, cx);
             return;
@@ -694,6 +700,10 @@ impl PageEditor {
 
     /// The button went up anywhere in the window.
     pub(super) fn mouse_up(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
+        if let Some(crop) = &mut self.crop {
+            crop.release();
+            return;
+        }
         if let Some(drag) = self.picture_drag.take() {
             self.change(cx, |page| page.replace_image(drag.block, &drag.key, drag.preview));
             self.follow = false;

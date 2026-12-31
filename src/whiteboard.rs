@@ -291,6 +291,7 @@ impl Whiteboard {
     }
     fn changed_zoom(&mut self, cx: &mut Context<Self>) {
         self.drag = None;
+        self.scale_pages(cx);
         cx.emit(BoardEvent::Zoom);
         cx.notify();
     }
@@ -314,12 +315,26 @@ impl Whiteboard {
     /// Draw the shared editor under the selection layer so activation keeps the line under the pointer.
     pub fn document(&mut self, id: u64, page: gpui::Entity<crate::PageEditor>, cx: &mut Context<Self>) {
         self.document = Some((id, page));
+        self.scale_pages(cx);
         cx.notify();
+    }
+
+    fn scale_pages(&self, cx: &mut App) {
+        let scale = self.view.zoom.max(0.22) as f32;
+        if let Some((_, page)) = &self.document {
+            page.update(cx, |p, cx| p.set_canvas_scale(scale, cx));
+        }
+        if let Some((id, BoardEditor::Blocks(page))) = &self.editing
+            && self.document.as_ref().is_none_or(|(key, _)| key != id)
+        {
+            page.update(cx, |p, cx| p.set_canvas_scale(scale, cx));
+        }
     }
 
     /// Show the owner's input in place of the preview.
     pub fn edit(&mut self, editor: Option<(u64, BoardEditor)>, cx: &mut Context<Self>) {
         self.editing = editor;
+        self.scale_pages(cx);
         self.space = false;
         cx.notify();
     }
@@ -623,11 +638,7 @@ impl Render for Whiteboard {
                     BoardEditor::Text(field) => input.p(px(12.)).input_frame(field, cx).child(field.clone()),
                 };
                 face = face.child(input);
-            } else if let Some((_, page)) = self
-                .document
-                .as_ref()
-                .filter(|(key, _)| *key == id && (scale - 1.).abs() < 0.01)
-            {
+            } else if let Some((_, page)) = self.document.as_ref().filter(|(key, _)| *key == id && scale >= 0.22) {
                 face = face.child(page.clone()).child(
                     div()
                         .absolute()

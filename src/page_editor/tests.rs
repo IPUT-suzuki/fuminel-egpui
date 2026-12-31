@@ -939,3 +939,19 @@ fn replacing_an_image_keeps_its_width_and_ignores_late_picks(cx: &mut TestAppCon
         assert_eq!(editor.blocks(), &[photo("different")]);
     });
 }
+
+#[gpui::test]
+fn a_section_from_another_view_uses_one_undo_step(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open("First", cx);
+    editor.update(&mut cx, |editor, cx| {
+        editor.append_blocks(
+            vec![Block::new(BlockKind::Heading(2), "Second"), Block::text("Body")],
+            cx,
+        );
+        assert_eq!(editor.blocks().len(), 3);
+        editor.reveal_block(1, cx);
+        assert_eq!(editor.page.head().block, 1);
+        editor.undo(cx);
+        assert_eq!(editor.blocks(), &[Block::text("First")]);
+    });
+}

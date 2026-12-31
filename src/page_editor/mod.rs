@@ -592,6 +592,21 @@ impl PageEditor {
         self.menu.is_some() || self.focus.is_focused(window)
     }
 
+    /// Move the caret to a row and scroll it into view, for instance when following a card back to the page.
+    pub fn reveal_block(&mut self, index: usize, cx: &mut Context<Self>) {
+        if !self.is_composing() && index < self.page.blocks().len() {
+            self.act(cx, |page| page.select(page::Pos::end_of(page.blocks(), index), false));
+        }
+    }
+
+    /// Add a section at the end, independently of the current cursor. Undo removes the entire insertion.
+    pub fn append_blocks(&mut self, mut blocks: Vec<Block>, cx: &mut Context<Self>) {
+        blocks.iter_mut().for_each(Block::tidy);
+        if !blocks.is_empty() {
+            self.change(cx, |page| page.append(blocks));
+        }
+    }
+
     /// Adds a part at an empty line or immediately after the current block, as a single undoable edit.
     pub fn insert_part(&mut self, mut part: Block, cx: &mut Context<Self>) {
         part.tidy();

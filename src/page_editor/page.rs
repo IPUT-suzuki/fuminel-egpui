@@ -1445,6 +1445,15 @@ impl Page {
         self.edit(range, new, after, false);
     }
 
+    pub(super) fn append(&mut self, rows: Vec<Block>) {
+        self.commit();
+        let end = self.blocks.len();
+        let at = end - usize::from(self.blocks.last() == Some(&Block::default()));
+        let mut after = Pos::end_of(&rows, rows.len() - 1);
+        after.block += at;
+        self.edit(at..end, rows, after.into(), false);
+    }
+
     /// Puts a row that is not a text where the cursor is: in place of an empty row, or after the row. A divider and an
     /// image get a row after them to write on in.
     pub fn insert_row(&mut self, mut row: Block) {

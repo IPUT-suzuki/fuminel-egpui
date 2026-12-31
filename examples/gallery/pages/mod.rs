@@ -175,6 +175,7 @@ mod wallet_balance;
 mod wallet_card;
 mod wave_slider;
 mod wave_transition;
+mod whiteboard;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -1005,6 +1006,11 @@ pub const PAGES: &[Page] = &[
         name: "Wave Transition",
         slug: "wave-transition",
         build: wave_transition::build,
+    },
+    Page {
+        name: "Whiteboard",
+        slug: "whiteboard",
+        build: whiteboard::build,
     },
 ];
 

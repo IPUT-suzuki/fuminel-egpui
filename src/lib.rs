@@ -251,6 +251,7 @@ pub mod wallet_balance;
 pub mod wallet_card;
 pub mod wave_slider;
 pub mod wave_transition;
+pub mod whiteboard;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -484,3 +485,4 @@ pub use wallet_balance::{WalletAccount, WalletBalance};
 pub use wallet_card::WalletCard;
 pub use wave_slider::{WakeSlider, WaveSlider};
 pub use wave_transition::{WavePalette, WaveSource, WaveTransition, WaveType};
+pub use whiteboard::{BoardCard, BoardEvent, CardStyle, Whiteboard};

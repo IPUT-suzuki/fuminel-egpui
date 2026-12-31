@@ -106,6 +106,9 @@ impl PageEditor {
     }
 
     pub(super) fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.preview.is_some() {
+            return;
+        }
         let keystroke = &event.keystroke;
         let key = keystroke.key.as_str();
         let modifiers = keystroke.modifiers;
@@ -157,6 +160,18 @@ impl PageEditor {
             cx.stop_propagation();
             return;
         }
+        let image_key = modifiers.alt && !modifiers.control && !modifiers.platform && !shift;
+        if image_key
+            && key == "enter"
+            && self.picture.is_some()
+            && let BlockKind::Image { key } = &self.page.blocks()[self.page.head().block].kind
+            && !key.is_empty()
+        {
+            self.preview = Some(key.clone());
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         let edits = matches!(key, "enter" | "backspace" | "delete")
             || (secondary && matches!(key, "x" | "v" | "z" | "y" | "b" | "i"));
         if self.read_only && edits {
@@ -166,7 +181,7 @@ impl PageEditor {
             "z" if secondary && shift => self.redo(cx),
             "z" if secondary => self.undo(cx),
             "y" if secondary && !mac && !shift => self.redo(cx),
-            "enter" if secondary && self.page.is_empty_image(self.page.head().block) => {
+            "enter" if (secondary || image_key) && self.page.is_empty_image(self.page.head().block) => {
                 self.ask_for_image(self.page.head().block, window, cx);
             }
             "enter" if plain => self.act(cx, |page| page.enter()),

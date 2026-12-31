@@ -1191,7 +1191,15 @@ impl Page {
     }
 
     pub fn fill_image(&mut self, block: usize, key: String) {
-        if !key.is_empty() && self.is_empty_image(block) {
+        self.replace_image(block, "", key);
+    }
+
+    /// The row can have moved or been replaced while the menu or picker was open.
+    pub fn replace_image(&mut self, block: usize, expected: &str, key: String) {
+        if !key.is_empty()
+            && key != expected
+            && matches!(self.blocks.get(block).map(|row| &row.kind), Some(BlockKind::Image { key }) if key == expected)
+        {
             self.edit_row(block, self.selection, false, |row| row.kind = BlockKind::Image { key });
         }
     }

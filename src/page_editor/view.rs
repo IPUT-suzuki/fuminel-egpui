@@ -1,6 +1,7 @@
 //! What a [`PageEditor`] draws: its rows, and what floats over them.
 
 mod live;
+mod picture;
 pub use live::MarkdownLabels;
 
 use std::ops::Range;
@@ -64,6 +65,7 @@ impl Render for PageEditor {
             .children(self.render_band(cx))
             .children(self.render_slash(window, cx))
             .children(self.render_menu(cx))
+            .children(self.render_preview(window, cx))
     }
 }
 
@@ -369,7 +371,21 @@ impl PageEditor {
                 .into_any_element(),
             BlockKind::Quote => div()
                 .flex()
-                .child(div().flex_none().w(px(3.)).mr(QUOTE - px(3.)).bg(theme.text_primary))
+                .child(
+                    div()
+                        .w(QUOTE)
+                        .flex_none()
+                        .flex()
+                        .gap(px(8.))
+                        .child(div().w(px(3.)).rounded(px(2.)).bg(theme.text_muted.opacity(0.45)))
+                        .child(
+                            div()
+                                .text_size(frame.size * 1.7)
+                                .line_height(frame.line_height)
+                                .text_color(theme.text_muted)
+                                .child("“"),
+                        ),
+                )
                 .child(field(Field::Text))
                 .into_any_element(),
             BlockKind::Divider => {
@@ -461,6 +477,9 @@ impl PageEditor {
                 above = px(8.);
                 let image = if key.is_empty() {
                     Some(self.empty_image(block, cx))
+                } else if let Some(draw) = &self.picture {
+                    let image = draw(key, Some(frame.width), window, cx);
+                    Some(self.render_picture(block, key, image, window, cx))
                 } else {
                     self.image.as_ref().map(|draw| draw(key, window, cx))
                 };
@@ -1151,6 +1170,31 @@ impl PageEditor {
                         .ok();
                 };
                 Some(text_menu(*position, Vec::new(), enabled, on_select, on_close, cx))
+            }
+            Menu::Image(block, key, layouts) => {
+                let items = layouts.iter().map(|(label, replacement)| {
+                    let editor = cx.weak_entity();
+                    let block = *block;
+                    let expected = key.clone();
+                    let replacement = replacement.clone();
+                    PopupMenuItem::new(label.clone())
+                        .checked(expected == replacement)
+                        .on_select(move |_, cx| {
+                            editor
+                                .update(cx, |editor, cx| {
+                                    editor.change(cx, |page| page.replace_image(block, &expected, replacement.clone()));
+                                    // The caret may be far away from the picture.
+                                    editor.follow = false;
+                                })
+                                .ok();
+                        })
+                });
+                Some(
+                    PopupMenu::new("image-layout", *position)
+                        .items(items)
+                        .on_close(on_close)
+                        .into_any_element(),
+                )
             }
             Menu::TextStyle(block) => {
                 let items = self.kind_items(*block..*block + 1, text_styles(&PageWords::get(cx)), cx);

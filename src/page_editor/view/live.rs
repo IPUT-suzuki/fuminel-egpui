@@ -65,7 +65,7 @@ impl Command {
             Check => (&w.todo, I::ListTodo, "- [ ]"),
             Bold => (&labels.bold, I::Bold, "**"),
             Strike => (&labels.strike, I::Strikethrough, "~~"),
-            Quote => (&w.quote, I::TextQuote, ">"),
+            Quote => (&w.quote, I::TextQuote, ""),
             Divider => (&w.divider, I::Minus, "---"),
             Image => (&w.image, I::Image, ""),
             Table => (&w.table, I::Table, ""),

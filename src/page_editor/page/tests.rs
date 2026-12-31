@@ -498,3 +498,22 @@ fn live_heading_edits_keep_offsets_styles_and_undo_in_the_same_text() {
     assert_eq!(markdown::restore_heading(&mut row), 3);
     assert_eq!(row, original[0]);
 }
+
+#[test]
+fn image_layout_is_per_occurrence_and_undoable() {
+    let image = Block::new(BlockKind::Image { key: "map".into() }, "港");
+    let mut page = Page::new();
+    page.set_blocks(vec![image.clone(), image.clone()]);
+    page.replace_image(1, "map", "map#square".into());
+    assert_eq!(page.blocks()[0], image);
+    assert_eq!(page.blocks()[1].line.text, "港");
+    page.replace_image(1, "map", "map#wide".into());
+    assert_eq!(
+        page.blocks()[1].kind,
+        BlockKind::Image {
+            key: "map#square".into()
+        }
+    );
+    page.undo();
+    assert_eq!(page.blocks()[1], image);
+}

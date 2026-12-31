@@ -122,6 +122,18 @@ pub enum PageEditorEvent {
 /// Draws the image of a key.
 type DrawImage = Rc<dyn Fn(&str, &mut Window, &mut App) -> AnyElement>;
 
+/// An inline picture or its enlarged version. The owner decides how image keys encode display options.
+pub struct PageImage {
+    /// Drawn within the available width.
+    pub content: AnyElement,
+    /// Width of the clickable area, excluding any empty space to the right.
+    pub width: Pixels,
+    /// Label and replacement key for each layout. The current key marks the selected option.
+    pub layouts: Vec<(SharedString, String)>,
+}
+
+type Picture = Rc<dyn Fn(&str, Option<Pixels>, &mut Window, &mut App) -> PageImage>;
+
 /// Rows held by the handle of one.
 struct Grip {
     rows: Range<usize>,
@@ -136,6 +148,7 @@ enum Menu {
     /// What can be done with these rows.
     Rows(Range<usize>),
     TextStyle(usize),
+    Image(usize, String, Vec<(SharedString, String)>),
     Add {
         block: usize,
         expanded: bool,
@@ -170,6 +183,8 @@ pub struct PageEditor {
     /// The room above the first row and below the last.
     padding: (Pixels, Pixels),
     image: Option<DrawImage>,
+    picture: Option<Picture>,
+    preview: Option<String>,
     /// A file picker can return after the cursor or the rows have moved.
     image_request: u64,
     image_slot: Option<usize>,
@@ -266,6 +281,8 @@ impl PageEditor {
             max_width: None,
             padding: (px(0.), px(0.)),
             image: None,
+            picture: None,
+            preview: None,
             image_request: 0,
             image_slot: None,
             grid: grid::Grid::default(),
@@ -336,6 +353,16 @@ impl PageEditor {
         self
     }
 
+    /// Draw a picture that can be opened and resized. The width is the available space in the row,
+    /// or None to show the full picture in a dialog. Takes precedence over [Self::image].
+    pub fn interactive_image(
+        mut self,
+        draw: impl Fn(&str, Option<Pixels>, &mut Window, &mut App) -> PageImage + 'static,
+    ) -> Self {
+        self.picture = Some(Rc::new(draw));
+        self
+    }
+
     /// Whether the menu of a row can make its text the [`Block::hint`], and the hint the text: for a page that is a
     /// template. Off by default.
     pub fn hint_editing(mut self, hint_editing: bool) -> Self {
@@ -372,7 +399,10 @@ impl PageEditor {
             self.grip = None;
             if matches!(
                 self.menu,
-                Some((_, Menu::Rows(_) | Menu::TextStyle(_) | Menu::Add { .. }))
+                Some((
+                    _,
+                    Menu::Rows(_) | Menu::TextStyle(_) | Menu::Image(..) | Menu::Add { .. }
+                ))
             ) {
                 self.menu = None;
             }

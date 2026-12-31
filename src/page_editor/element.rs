@@ -8,7 +8,6 @@ use gpui::{
     transparent_black,
 };
 
-use crate::tailwind;
 use crate::text_input::element::Layout;
 use crate::theme::ActiveTheme;
 
@@ -23,7 +22,7 @@ pub(super) const GUTTER: Pixels = px(44.);
 /// How much further in each level of a list is.
 pub(super) const INDENT: Pixels = px(24.);
 /// How far a quotation is from the bar at its left, with the bar.
-pub(super) const QUOTE: Pixels = px(16.);
+pub(super) const QUOTE: Pixels = px(34.);
 /// The room at the left and the right of the text of a cell, and above and below it.
 pub(super) const CELL: (Pixels, Pixels) = (px(8.), px(5.));
 
@@ -248,20 +247,16 @@ impl PageEditor {
             let within = |range: &Range<usize>| range.start <= cut[0] && cut[1] <= range.end;
             let mut run = run(cut[1] - cut[0], look.color);
             let mut bold = look.bold;
-            let link = gpui::rgb(if theme.is_dark() {
-                tailwind::BLUE_400
-            } else {
-                tailwind::BLUE_700
-            });
+            let link: Hsla = gpui::rgb(if theme.is_dark() { 0x91b7cc } else { 0x416f88 }).into();
             for (_, style) in marks.iter().filter(|(range, _)| within(range)) {
                 match style {
                     LineStyle::Bold => bold = true,
                     LineStyle::Color(color) => run.color = color.hsla(theme),
                     LineStyle::Link(_) => {
                         if run.color == look.color {
-                            run.color = link.into();
+                            run.color = link;
                         }
-                        run.underline = Some(line(link.into()));
+                        run.underline = Some(line(link.opacity(0.53)));
                     }
                     LineStyle::Strikethrough => {
                         run.strikethrough = Some(StrikethroughStyle {

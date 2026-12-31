@@ -52,18 +52,23 @@ impl PageEditor {
                 .map_or(key.as_str(), |drag| drag.preview.as_str());
             let percent = (sizing.percent)(shown).unwrap_or_default();
             let crop = crop.filter(|_| self.apply_crop.is_some() && !held);
+            let replace = !held && !self.page.is_empty_image(block);
+            let compact = replace && width < px(96.);
             let mut tools = div()
                 .absolute()
                 .top(px(6.))
-                .right(px(20.))
+                // Keep the buttons reachable on a small thumbnail without covering its edges.
+                .map(|bar| if compact { bar.left(width) } else { bar.right(px(20.)) })
                 .flex()
                 .items_center()
                 .rounded(px(6.))
                 .bg(gpui::black().opacity(0.68))
                 .when(!held, |bar| {
-                    bar.opacity(0.).group_hover("page-picture", |bar| bar.opacity(1.))
+                    bar.opacity(0.)
+                        .group_hover("page-picture", |bar| bar.opacity(1.))
+                        .when(compact, |bar| bar.hover(|bar| bar.opacity(1.)))
                 });
-            if width >= px(110.) || crop.is_none() {
+            if !replace || width >= px(140.) {
                 tools = tools.child(
                     div()
                         .px(px(6.))
@@ -73,24 +78,36 @@ impl PageEditor {
                         .child(format!("{percent}%")),
                 );
             }
-            if let Some(area) = crop {
-                let key = key.clone();
+            if replace {
+                let words = PageWords::get(cx);
                 // Occluding the hitbox would also hide the hover controls under the pointer.
                 tools = tools
                     .on_mouse_down(MouseButton::Left, |_, window, cx| keep_press(window, cx))
                     .child(
                         IconButton::new(
-                            ("crop-image", block),
-                            Icon::new(IconName::Scissors),
-                            PageWords::get(cx).crop_image,
+                            ("replace-image", block),
+                            Icon::new(IconName::RefreshCw),
+                            words.replace_image,
                         )
                         .keep_focus(true)
                         .color(gpui::white())
-                        .on_click(cx.listener(move |editor, _, _, cx| {
+                        .on_click(cx.listener(move |editor, _, window, cx| {
                             cx.stop_propagation();
-                            editor.start_crop(block, key.clone(), area, cx);
+                            editor.ask_for_image(block, window, cx);
                         })),
                     );
+                if let Some(area) = crop {
+                    let key = key.clone();
+                    tools = tools.child(
+                        IconButton::new(("crop-image", block), Icon::new(IconName::Scissors), words.crop_image)
+                            .keep_focus(true)
+                            .color(gpui::white())
+                            .on_click(cx.listener(move |editor, _, _, cx| {
+                                cx.stop_propagation();
+                                editor.start_crop(block, key.clone(), area, cx);
+                            })),
+                    );
+                }
             }
             row = row.child(tools);
             for left in [true, false] {

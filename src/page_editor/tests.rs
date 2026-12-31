@@ -903,7 +903,7 @@ fn plain_image_command_leaves_a_fillable_slot(cx: &mut TestAppContext) {
     );
     cx.simulate_input("caption");
     editor.update(&mut cx, |editor, cx| {
-        let request = editor.reserve_image(0);
+        let request = editor.reserve_image(0, None);
         editor.fill_image(request, "photo".into(), cx);
         assert_eq!(
             editor.blocks(),
@@ -911,5 +911,31 @@ fn plain_image_command_leaves_a_fillable_slot(cx: &mut TestAppContext) {
         );
         editor.undo(cx);
         assert!(editor.page.is_empty_image(0));
+    });
+}
+
+#[gpui::test]
+fn replacing_an_image_keeps_its_width_and_ignores_late_picks(cx: &mut TestAppContext) {
+    let (editor, _, mut cx) = open_with(
+        "",
+        |editor| editor.image_resizing(|_| Some(35), |key, n| format!("{key}#p{}", n.unwrap())),
+        cx,
+    );
+    editor.update(&mut cx, |editor, cx| {
+        let photo = |key: &str| Block::new(BlockKind::Image { key: key.into() }, "caption");
+        let old = "harbor#p35#crop";
+        editor.set_blocks(vec![photo(old)], cx);
+        let first = editor.reserve_image(0, Some(old.into()));
+        let second = editor.reserve_image(0, Some(old.into()));
+        editor.fill_image(first, "late".into(), cx);
+        assert_eq!(editor.blocks(), &[photo(old)]);
+        editor.fill_image(second, "sky".into(), cx);
+        assert_eq!(editor.blocks(), &[photo("sky#p35")]);
+        editor.undo(cx);
+        assert_eq!(editor.blocks(), &[photo(old)]);
+        let pending = editor.reserve_image(0, Some(old.into()));
+        editor.set_blocks(vec![photo("different")], cx);
+        editor.fill_image(pending, "late".into(), cx);
+        assert_eq!(editor.blocks(), &[photo("different")]);
     });
 }

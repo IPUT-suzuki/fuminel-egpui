@@ -115,7 +115,7 @@ pub enum PageEditorEvent {
     Blur,
     /// A link was pressed: what it was given to [`PageEditor::set_link`] with.
     OpenLink(String),
-    /// An empty image was pressed. Pass the request number to [`PageEditor::fill_image`] after choosing.
+    /// The user asked to fill an empty slot or replace a picture. Pass the request number to [`PageEditor::fill_image`] after choosing.
     FillImage(u64),
     /// The user wants to make what is selected a link: let them choose where to, and call [`PageEditor::set_link`].
     PickLink,
@@ -147,6 +147,12 @@ pub struct PageImage {
 
 /// Rewrites display metadata only. The underlying image stays the same.
 pub type ImageResize = fn(&str, Option<u8>) -> String;
+
+struct ImageSlot {
+    block: usize,
+    /// Only an explicit replacement can overwrite a picture. Paste and drop still insert.
+    replacing: Option<String>,
+}
 
 #[derive(Clone, Copy)]
 struct PictureSizing {
@@ -221,7 +227,7 @@ pub struct PageEditor {
     preview: Option<String>,
     /// A file picker can return after the cursor or the rows have moved.
     image_request: u64,
-    image_slot: Option<usize>,
+    image_slot: Option<ImageSlot>,
     drop_area: Option<gpui::Hitbox>,
     simple_image_slot: bool,
     picture_drag: Option<PictureDrag>,
@@ -530,6 +536,7 @@ impl PageEditor {
             self.commit(cx);
             self.read_only = read_only;
             self.crop = None;
+            self.image_slot = None;
             self.picture_drag = None;
             self.resizing = None;
             if self.sizing_part.take().is_some()
@@ -605,20 +612,24 @@ impl PageEditor {
     }
 
     fn ask_for_image(&mut self, block: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.read_only || self.page.is_composing() || !self.page.is_empty_image(block) {
+        if self.read_only || self.page.is_composing() {
             return;
         }
+        let Some(BlockKind::Image { key }) = self.page.blocks().get(block).map(|row| &row.kind) else {
+            return;
+        };
+        let replacing = (!self.page.is_empty_image(block)).then(|| key.clone());
         self.focus(window, cx);
-        if self.page.head().block != block {
+        if replacing.is_none() && self.page.head().block != block {
             self.act(cx, |page| page.select(page::Pos::text(block, 0), false));
         }
-        let request = self.reserve_image(block);
+        let request = self.reserve_image(block, replacing);
         cx.emit(PageEditorEvent::FillImage(request));
     }
 
-    fn reserve_image(&mut self, block: usize) -> u64 {
+    fn reserve_image(&mut self, block: usize, replacing: Option<String>) -> u64 {
         self.image_request += 1;
-        self.image_slot = Some(block);
+        self.image_slot = Some(ImageSlot { block, replacing });
         self.image_request
     }
 
@@ -657,18 +668,33 @@ impl PageEditor {
             self.page.head().block
         };
         self.slash = None;
-        Some(self.reserve_image(block))
+        Some(self.reserve_image(block, None))
     }
 
-    /// Fill a template slot or insert at the reserved row. A newer request or removal cancels the old one.
+    /// Complete the requested edit. A newer request or removal cancels the old one.
     pub fn fill_image(&mut self, request: u64, key: String, cx: &mut Context<Self>) {
-        if self.image_request == request
-            && let Some(block) = self.image_slot.take()
-        {
+        if self.image_request != request {
+            return;
+        }
+        let Some(ImageSlot { block, replacing }) = self.image_slot.take() else {
+            return;
+        };
+        if key.is_empty() {
+            return;
+        }
+        if let Some(old) = replacing {
+            // Carry over the width, never a crop tied to the previous source.
+            let next = match self.picture_sizing {
+                Some(sizing) => (sizing.resize)(&key, (sizing.percent)(&old)),
+                None => key,
+            };
+            self.change(cx, |page| page.replace_image(block, &old, next));
+            self.follow = false;
+        } else {
             self.change(cx, |page| {
                 if page.is_empty_image(block) {
                     page.fill_image(block, key);
-                } else if !key.is_empty() {
+                } else {
                     page.insert_choice(block, words::Insert::Block(BlockKind::Image { key }));
                 }
             });
@@ -829,11 +855,11 @@ impl PageEditor {
         }
         // Follow edits before the slot, but do not guess which image to fill if the slot itself was replaced.
         for (old, count) in &changes {
-            let Some(block) = self.image_slot else { break };
-            if old.contains(&block) {
+            let Some(slot) = &mut self.image_slot else { break };
+            if old.contains(&slot.block) {
                 self.image_slot = None;
-            } else if old.end <= block {
-                self.image_slot = Some(block - old.len() + count);
+            } else if old.end <= slot.block {
+                slot.block = slot.block - old.len() + count;
             }
         }
         if self.page.take_reshaped() {

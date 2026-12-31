@@ -191,7 +191,10 @@ impl PageEditor {
             "z" if secondary && shift => self.redo(cx),
             "z" if secondary => self.undo(cx),
             "y" if secondary && !mac && !shift => self.redo(cx),
-            "enter" if (secondary || image_key) && self.page.is_empty_image(self.page.head().block) => {
+            "enter"
+                if matches!(self.page.blocks()[self.page.head().block].kind, BlockKind::Image { .. })
+                    && ((secondary && !shift) || image_key) =>
+            {
                 self.ask_for_image(self.page.head().block, window, cx);
             }
             "enter" if plain => self.act(cx, |page| page.enter()),

@@ -160,13 +160,8 @@ impl PageEditor {
             cx.stop_propagation();
             return;
         }
-        let image_key = modifiers.alt && !modifiers.control && !modifiers.platform && !shift;
-        if modifiers.alt
-            && !modifiers.control
-            && !modifiers.platform
-            && matches!(key, "+" | "=" | "-" | "0")
-            && self.resize_picture_key(key, cx)
-        {
+        let image_key = modifiers.alt && !modifiers.control && !modifiers.platform;
+        if image_key && matches!(key, "+" | "=" | "-" | "0") && self.resize_picture_key(key, cx) {
             cx.stop_propagation();
             window.prevent_default();
             return;
@@ -177,7 +172,12 @@ impl PageEditor {
             && let BlockKind::Image { key } = &self.page.blocks()[self.page.head().block].kind
             && !self.page.is_empty_image(self.page.head().block)
         {
-            self.preview = Some(key.clone());
+            if shift {
+                self.ask_for_image(self.page.head().block, window, cx);
+            } else {
+                self.preview = Some(key.clone());
+            }
+            window.prevent_default();
             cx.stop_propagation();
             cx.notify();
             return;
@@ -191,10 +191,7 @@ impl PageEditor {
             "z" if secondary && shift => self.redo(cx),
             "z" if secondary => self.undo(cx),
             "y" if secondary && !mac && !shift => self.redo(cx),
-            "enter"
-                if matches!(self.page.blocks()[self.page.head().block].kind, BlockKind::Image { .. })
-                    && ((secondary && !shift) || image_key) =>
-            {
+            "enter" if (secondary || image_key) && self.page.is_empty_image(self.page.head().block) => {
                 self.ask_for_image(self.page.head().block, window, cx);
             }
             "enter" if plain => self.act(cx, |page| page.enter()),

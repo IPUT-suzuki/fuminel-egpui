@@ -75,22 +75,27 @@ impl PageEditor {
             }
             if let Some(area) = crop {
                 let key = key.clone();
-                tools = tools.occlude().child(
-                    IconButton::new(
-                        ("crop-image", block),
-                        Icon::new(IconName::Scissors),
-                        PageWords::get(cx).crop_image,
-                    )
-                    .keep_focus(true)
-                    .color(gpui::white())
-                    .on_click(cx.listener(move |editor, _, _, cx| editor.start_crop(block, key.clone(), area, cx))),
-                );
+                // Occluding the hitbox would also hide the hover controls under the pointer.
+                tools = tools
+                    .on_mouse_down(MouseButton::Left, |_, window, cx| keep_press(window, cx))
+                    .child(
+                        IconButton::new(
+                            ("crop-image", block),
+                            Icon::new(IconName::Scissors),
+                            PageWords::get(cx).crop_image,
+                        )
+                        .keep_focus(true)
+                        .color(gpui::white())
+                        .on_click(cx.listener(move |editor, _, _, cx| {
+                            cx.stop_propagation();
+                            editor.start_crop(block, key.clone(), area, cx);
+                        })),
+                    );
             }
             row = row.child(tools);
             for left in [true, false] {
                 let key = key.clone();
                 let grip = div()
-                    .occlude()
                     .id((if left { "picture-left" } else { "picture-right" }, block))
                     .absolute()
                     .top_0()
@@ -101,6 +106,7 @@ impl PageEditor {
                     .items_center()
                     .justify_center()
                     .cursor_col_resize()
+                    .on_click(|_, _, cx| cx.stop_propagation())
                     .child(
                         div()
                             .w(px(6.))

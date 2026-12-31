@@ -37,6 +37,7 @@ type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct PopupMenuItem {
     label: SharedString,
     icon: Option<Icon>,
+    icon_color: Option<gpui::Hsla>,
     checked: bool,
     disabled: bool,
     on_select: Option<Handler>,
@@ -49,6 +50,7 @@ impl PopupMenuItem {
         Self {
             label: label.into(),
             icon: None,
+            icon_color: None,
             checked: false,
             disabled: false,
             on_select: None,
@@ -59,6 +61,12 @@ impl PopupMenuItem {
     /// The icon before the label.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Use a swatch color for this icon. The label and trailing check keep the theme colors.
+    pub fn icon_color(mut self, color: gpui::Hsla) -> Self {
+        self.icon_color = Some(color);
         self
     }
 
@@ -97,11 +105,10 @@ impl PopupMenuItem {
             .items_center()
             .gap(px(8.))
             .rounded(px(6.))
-            .children(
-                self.icon
-                    .clone()
-                    .map(|icon| icon.size(px(14.)).color(theme.text_secondary)),
-            )
+            .children(self.icon.clone().map(|icon| {
+                icon.size(px(14.))
+                    .color(self.icon_color.unwrap_or(theme.text_secondary))
+            }))
             .child(div().flex_1().min_w_0().truncate().child(self.label.clone()))
             .when(self.checked, |row| {
                 row.child(Icon::new(IconName::Check).size(px(14.)).color(theme.text_secondary))

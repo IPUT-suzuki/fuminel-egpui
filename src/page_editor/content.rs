@@ -67,7 +67,7 @@ pub enum BlockKind {
     },
     /// An image, drawn by [`PageEditor::image`](super::PageEditor::image).
     Image {
-        /// What the owner knows the image by. An empty key reserves a place for an image.
+        /// What the owner knows the image by. An empty key or a configured frame suffix reserves a place for an image.
         key: String,
     },
 }

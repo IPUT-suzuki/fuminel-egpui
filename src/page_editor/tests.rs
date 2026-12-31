@@ -806,14 +806,29 @@ fn grouped_slash_uses_the_keyboard_without_stealing_normal_text(cx: &mut TestApp
     let (editor, _, mut cx) = open_with(
         "",
         |editor| {
-            editor.live_markdown(MarkdownLabels {
-                list: "List".into(),
-                style: "Style".into(),
-                bold: "Bold".into(),
-                strike: "Strike".into(),
-                link: "Link".into(),
-                back: "Back".into(),
-            })
+            editor
+                .image_sizes(&[
+                    ImageSize {
+                        label: "Half",
+                        suffix: "",
+                        width: 360,
+                        height: 240,
+                    },
+                    ImageSize {
+                        label: "Square",
+                        suffix: "#square",
+                        width: 280,
+                        height: 280,
+                    },
+                ])
+                .live_markdown(MarkdownLabels {
+                    list: "List".into(),
+                    style: "Style".into(),
+                    bold: "Bold".into(),
+                    strike: "Strike".into(),
+                    link: "Link".into(),
+                    back: "Back".into(),
+                })
         },
         cx,
     );
@@ -838,4 +853,23 @@ fn grouped_slash_uses_the_keyboard_without_stealing_normal_text(cx: &mut TestApp
     cx.simulate_keystrokes("right escape escape");
     cx.simulate_input("abc");
     assert_eq!(text(&editor, &cx), "## 海\n- [ ] 港\n1/2 https://a.b/c\n/abc");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("/");
+    cx.simulate_keystrokes("down down down down right down enter");
+    editor.update(&mut cx, |editor, cx| {
+        let block = editor.page.head().block;
+        assert!(editor.page.is_empty_image(block));
+        assert_eq!(editor.blocks()[block].kind, BlockKind::Image { key: "#square".into() });
+        editor.change(cx, |page| page.fill_image(block, "photo".into()));
+        assert!(!editor.page.is_empty_image(block));
+        assert_eq!(
+            editor.blocks()[block].kind,
+            BlockKind::Image {
+                key: "photo#square".into()
+            }
+        );
+        editor.undo(cx);
+        assert!(editor.page.is_empty_image(block));
+        assert_eq!(editor.blocks()[block].kind, BlockKind::Image { key: "#square".into() });
+    });
 }

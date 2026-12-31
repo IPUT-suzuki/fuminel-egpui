@@ -475,8 +475,13 @@ impl PageEditor {
             }
             BlockKind::Image { key } => {
                 above = px(8.);
-                let image = if key.is_empty() {
-                    Some(self.empty_image(block, cx))
+                let image = if self.page.is_empty_image(block) {
+                    let size = self
+                        .page
+                        .empty_frame(key)
+                        .map(|preset| preset.frame(frame.width))
+                        .unwrap_or_else(|| gpui::size(frame.width, px(108.)));
+                    Some(self.empty_image(block, size, cx))
                 } else if let Some(draw) = &self.picture {
                     let image = draw(key, Some(frame.width), window, cx);
                     Some(self.render_picture(block, key, image, window, cx))
@@ -695,7 +700,7 @@ impl PageEditor {
             })
     }
 
-    fn empty_image(&self, block: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn empty_image(&self, block: usize, size: gpui::Size<Pixels>, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let words = PageWords::get(cx);
         let label = if self.read_only {
@@ -705,8 +710,9 @@ impl PageEditor {
         };
         div()
             .id(("empty-image", block))
-            .w_full()
-            .h(px(108.))
+            .w(size.width)
+            .h(size.height)
+            .overflow_hidden()
             .rounded(px(6.))
             .border_1()
             .border_color(theme.border)
@@ -719,7 +725,7 @@ impl PageEditor {
             .text_size(px(13.))
             .text_color(theme.text_secondary)
             .child(Icon::new(IconName::Image).size(px(24.)).color(theme.text_secondary))
-            .child(label)
+            .when(size.width > px(128.) && size.height > px(68.), |slot| slot.child(label))
             .when(!self.read_only, |slot| {
                 slot.cursor_pointer()
                     .hover(|slot| slot.bg(theme.surface_hover).border_color(theme.text_muted))

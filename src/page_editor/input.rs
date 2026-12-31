@@ -165,7 +165,7 @@ impl PageEditor {
             && key == "enter"
             && self.picture.is_some()
             && let BlockKind::Image { key } = &self.page.blocks()[self.page.head().block].kind
-            && !key.is_empty()
+            && !self.page.is_empty_image(self.page.head().block)
         {
             self.preview = Some(key.clone());
             cx.stop_propagation();

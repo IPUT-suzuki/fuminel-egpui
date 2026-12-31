@@ -1,6 +1,6 @@
 //! A slash menu that keeps the input focus, including while its second level is open.
 
-use super::super::{Line, page::Pos};
+use super::super::{ImageSize, Line, page::Pos};
 use super::*;
 use gpui::SharedString;
 
@@ -31,6 +31,7 @@ enum Command {
     Strike,
     Quote,
     Image,
+    FrameSize(&'static ImageSize),
     Table,
     Divider,
     Link,
@@ -42,18 +43,20 @@ use Command::*;
 const ROOT: &[Command] = &[Headings, Lists, Styles, Quote, Image, Table, Divider, Link];
 
 impl Command {
-    fn children(self) -> &'static [Self] {
-        match self {
+    fn children(self, sizes: &'static [ImageSize]) -> impl Iterator<Item = Self> {
+        let actions: &[Self] = match self {
             Headings => &[H1, H2, H3],
             Lists => &[Bullet, Number, Check],
             Styles => &[Bold, Strike],
             _ => &[],
-        }
+        };
+        let frames = if self == Image { sizes } else { &[] };
+        actions.iter().copied().chain(frames.iter().map(FrameSize))
     }
 
-    fn row<'a>(self, w: &'a PageWords, labels: &'a MarkdownLabels) -> (&'a SharedString, IconName, &'static str) {
+    fn row(self, w: &PageWords, labels: &MarkdownLabels) -> (SharedString, IconName, SharedString) {
         use IconName as I;
-        match self {
+        let (label, icon, hint) = match self {
             Headings => (&w.heading, I::Heading1, ""),
             Lists => (&labels.list, I::List, ""),
             Styles => (&labels.style, I::Type, ""),
@@ -68,10 +71,18 @@ impl Command {
             Quote => (&w.quote, I::TextQuote, ""),
             Divider => (&w.divider, I::Minus, "---"),
             Image => (&w.image, I::Image, ""),
+            FrameSize(frame) => {
+                return (
+                    frame.label.into(),
+                    I::Image,
+                    format!("{} × {}", frame.width, frame.height).into(),
+                );
+            }
             Table => (&w.table, I::Table, ""),
             Link => (&labels.link, I::Link, "[[ ]]"),
             Back => (&labels.back, I::ChevronLeft, ""),
-        }
+        };
+        (label.clone(), icon, hint.into())
     }
 }
 
@@ -101,21 +112,21 @@ impl PageEditor {
         let Some(slash) = &mut self.slash else { return false };
         slash.linger = None;
         let root = ROOT[slash.current];
-        let children = root.children();
+        let mut children = root.children(self.page.image_sizes);
         match key {
             "up" | "down" => {
                 let (index, count) = match &mut slash.child {
-                    Some(child) => (child, children.len()),
+                    Some(child) => (child, children.count()),
                     None => (&mut slash.current, ROOT.len()),
                 };
                 *index = (*index + if key == "down" { 1 } else { count - 1 }) % count;
                 slash.scroll.scroll_to_item(slash.current);
             }
-            "right" if !children.is_empty() => slash.child = Some(0),
+            "right" if children.next().is_some() => slash.child = Some(0),
             "left" | "escape" if slash.child.is_some() => slash.child = None,
             "escape" => self.slash = None,
             "enter" => {
-                let action = slash.child.map_or(root, |at| children[at]);
+                let action = slash.child.and_then(|at| children.nth(at)).unwrap_or(root);
                 self.run_command(action, cx);
             }
             _ => return false,
@@ -130,7 +141,7 @@ impl PageEditor {
         }
         let Some(slash) = &mut self.slash else { return };
         slash.linger = None;
-        if action == Back || !action.children().is_empty() {
+        if action == Back || action.children(self.page.image_sizes).next().is_some() {
             if action == Back {
                 slash.child = None;
             } else if let Some(index) = ROOT.iter().position(|item| *item == action) {
@@ -155,6 +166,9 @@ impl PageEditor {
                 Quote => BlockKind::Quote,
                 Table => BlockKind::table(3, 3),
                 Image => BlockKind::Image { key: String::new() },
+                FrameSize(frame) => BlockKind::Image {
+                    key: frame.suffix.into(),
+                },
                 Divider => BlockKind::Divider,
                 Bold => return page.start_style(LineStyle::Bold),
                 Strike => return page.start_style(LineStyle::Strikethrough),
@@ -205,11 +219,13 @@ impl PageEditor {
         let words = PageWords::get(cx);
         let child = slash.child;
         let root = slash.current;
+        let sizes = self.page.image_sizes;
+        let children: Vec<_> = ROOT[root].children(sizes).collect();
         let row = |action: Command, index: usize, sub: bool| {
             let (label, icon, hint) = action.row(&words, labels);
             let current = if sub { child == Some(index) } else { root == index };
-            let group = !action.children().is_empty();
-            PopupMenuItem::new(label.clone())
+            let group = action.children(sizes).next().is_some();
+            PopupMenuItem::new(label)
                 .icon(Icon::new(icon))
                 .row((if sub { "command-child" } else { "command" }, index), current, &theme)
                 .when(group, |row| {
@@ -257,7 +273,7 @@ impl PageEditor {
                 )
         };
         let panel = |sub: bool| {
-            let commands = if sub { ROOT[root].children() } else { ROOT };
+            let commands = if sub { children.as_slice() } else { ROOT };
             card(&theme).w(width).flex_none().child(
                 div()
                     .id(if sub { "children" } else { "commands" })

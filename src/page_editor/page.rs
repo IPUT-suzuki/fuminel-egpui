@@ -132,6 +132,7 @@ struct Marked {
 
 pub(super) struct Page {
     pub(super) live: bool,
+    pub(super) image_sizes: &'static [super::ImageSize],
     /// Never empty.
     blocks: Vec<Block>,
     selection: Selection,
@@ -151,6 +152,7 @@ impl Page {
     pub fn new() -> Self {
         Self {
             live: false,
+            image_sizes: &[],
             blocks: vec![Block::default()],
             selection: Pos::text(0, 0).into(),
             marked: None,
@@ -1186,12 +1188,27 @@ impl Page {
         }
     }
 
-    pub fn is_empty_image(&self, block: usize) -> bool {
-        matches!(self.blocks.get(block).map(|row| &row.kind), Some(BlockKind::Image { key }) if key.is_empty())
+    pub fn empty_frame(&self, key: &str) -> Option<super::ImageSize> {
+        self.image_sizes.iter().copied().find(|frame| frame.suffix == key)
     }
 
-    pub fn fill_image(&mut self, block: usize, key: String) {
-        self.replace_image(block, "", key);
+    fn placeholder(&self, key: &str) -> bool {
+        key.is_empty() || self.empty_frame(key).is_some()
+    }
+
+    pub fn is_empty_image(&self, block: usize) -> bool {
+        matches!(self.blocks.get(block).map(|row| &row.kind), Some(BlockKind::Image { key }) if self.placeholder(key))
+    }
+
+    pub fn fill_image(&mut self, block: usize, mut key: String) {
+        if !key.is_empty() && self.is_empty_image(block) {
+            self.edit_row(block, self.selection, false, |row| {
+                if let BlockKind::Image { key: slot } = &mut row.kind {
+                    key.push_str(slot);
+                    *slot = key;
+                }
+            });
+        }
     }
 
     /// The row can have moved or been replaced while the menu or picker was open.
@@ -1431,7 +1448,7 @@ impl Page {
         let replaced = usize::from(current.is_blank() && current.span == 0 && current.hint.is_empty());
         let at = block + 1 - replaced;
         let on = row.kind == BlockKind::Divider
-            || (row.span == 0 && matches!(&row.kind, BlockKind::Image { key } if !key.is_empty()));
+            || (row.span == 0 && matches!(&row.kind, BlockKind::Image { key } if !self.placeholder(key)));
         let after = Pos {
             block: at + usize::from(on),
             field: if on { Field::Text } else { row.first_field() },

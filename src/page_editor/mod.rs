@@ -122,6 +122,29 @@ pub enum PageEditorEvent {
 /// Draws the image of a key.
 type DrawImage = Rc<dyn Fn(&str, &mut Window, &mut App) -> AnyElement>;
 
+/// A fixed frame shared by the insertion menu, the placeholder and the picture.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ImageSize {
+    /// Name shown alongside the dimensions.
+    pub label: &'static str,
+    /// An empty frame uses this as its key. Filling the frame appends it to the chosen picture's key.
+    pub suffix: &'static str,
+    /// Width in logical pixels.
+    pub width: u16,
+    /// Height in logical pixels.
+    pub height: u16,
+}
+
+impl ImageSize {
+    /// Keep the chosen size unless the column is narrower.
+    pub fn frame(self, available: Pixels) -> gpui::Size<Pixels> {
+        let width = px(f32::from(self.width.max(1)));
+        let height = px(f32::from(self.height.max(1)));
+        let fitted = available.max(px(1.)).min(width);
+        gpui::size(fitted, height * (fitted / width))
+    }
+}
+
 /// An inline picture or its enlarged version. The owner decides how image keys encode display options.
 pub struct PageImage {
     /// Drawn within the available width.
@@ -350,6 +373,12 @@ impl PageEditor {
     /// editor.
     pub fn image<E: IntoElement>(mut self, draw: impl Fn(&str, &mut Window, &mut App) -> E + 'static) -> Self {
         self.image = Some(Rc::new(move |key, window, cx| draw(key, window, cx).into_any_element()));
+        self
+    }
+
+    /// Offer these frames inside the Image slash command. Use an empty suffix for the default frame.
+    pub fn image_sizes(mut self, sizes: &'static [ImageSize]) -> Self {
+        self.page.image_sizes = sizes;
         self
     }
 

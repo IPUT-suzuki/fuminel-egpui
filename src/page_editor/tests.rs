@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 
 use gpui::{
-    AppContext as _, Entity, EntityInputHandler, Modifiers, MouseButton, ParentElement, Render, Styled, TestAppContext,
-    VisualTestContext, div, point, relative,
+    AppContext as _, Entity, EntityInputHandler, InteractiveElement, Modifiers, MouseButton, ParentElement, Render,
+    Styled, TestAppContext, VisualTestContext, div, point, relative,
 };
 
 use super::*;
@@ -473,4 +473,37 @@ fn only_an_empty_page_shows_its_placeholder(cx: &mut TestAppContext) {
         );
     });
     assert_eq!(shown(cx), "案内");
+}
+
+// What is above the rows does not shift where a press goes, and keeps the keys it has the focus for.
+#[gpui::test]
+fn a_header_is_above_the_rows_and_takes_its_own_keys(cx: &mut TestAppContext) {
+    let focus = Rc::new(RefCell::new(None));
+    let made = focus.clone();
+    let header = move |editor: PageEditor| {
+        editor.padding(px(10.), px(0.)).header(move |_, cx| {
+            let focus = made.borrow_mut().get_or_insert_with(|| cx.focus_handle()).clone();
+            div().h(px(90.)).track_focus(&focus)
+        })
+    };
+    let (editor, _, mut cx) = open_with("ab\ncd", header, cx);
+    let cx = &mut cx;
+    draw(cx);
+    let tops = editor.read_with(cx, |editor, _| {
+        editor
+            .rows_in_view()
+            .map(|(_, bounds)| bounds.top())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(tops[0], px(100.));
+    for row in 0..2 {
+        let at = point_of(&editor, Pos::text(row, 1), cx);
+        cx.simulate_click(at, Modifiers::default());
+        assert_eq!(editor.read_with(cx, |editor, _| editor.page.head()), Pos::text(row, 1));
+    }
+    let focus = focus.borrow().clone().unwrap();
+    cx.update(|window, cx| window.focus(&focus, cx));
+    draw(cx);
+    cx.simulate_keystrokes("enter backspace");
+    assert_eq!(text(&editor, cx), "ab\ncd");
 }

@@ -132,12 +132,17 @@ impl PageEditor {
         .inset_0()
     }
 
-    /// The room above and below a row that is of the page. The rows at its ends have it: that of the list would not scroll.
+    /// The room above and below a row that is of the page, with the header. The rows at its ends have it: that of the list
+    /// would not scroll.
     pub(super) fn padding_of(&self, block: usize) -> (Pixels, Pixels) {
         let (top, bottom) = self.padding;
         let last = block + 1 == self.page.blocks().len();
         (
-            if block == 0 { top } else { px(0.) },
+            if block == 0 {
+                top + self.header_height.get()
+            } else {
+                px(0.)
+            },
             if last { bottom } else { px(0.) },
         )
     }
@@ -287,13 +292,28 @@ impl PageEditor {
         let first_line = self
             .look(block, row.first_field(), cx)
             .map_or(frame.line_height, |look| look.line_height);
-        let (top, bottom) = self.padding_of(block);
+        let header = self.header.clone().filter(|_| block == 0).map(|draw| {
+            let height = self.header_height.clone();
+            div()
+                .relative()
+                .flex_none()
+                .w(frame.width + GUTTER * 2.)
+                .px(GUTTER)
+                .child(draw(window, cx))
+                .child(
+                    canvas(move |bounds, _, _| height.set(bounds.size.height), |_, _, _, _| {})
+                        .absolute()
+                        .inset_0(),
+                )
+        });
         div()
             .w_full()
-            .pt(top)
-            .pb(bottom)
+            .when(block == 0, |row| row.pt(self.padding.0))
+            .pb(self.padding_of(block).1)
             .flex()
-            .justify_center()
+            .flex_col()
+            .items_center()
+            .children(header)
             .child(
                 div()
                     .group("page-row")

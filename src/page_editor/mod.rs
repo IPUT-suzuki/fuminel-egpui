@@ -117,6 +117,9 @@ pub enum PageEditorEvent {
 /// Draws the image of a key.
 type DrawImage = Rc<dyn Fn(&str, &mut Window, &mut App) -> AnyElement>;
 
+/// Draws what is above the first row.
+type DrawHeader = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
 /// Rows held by the handle of one.
 struct Grip {
     rows: Range<usize>,
@@ -154,6 +157,9 @@ pub struct PageEditor {
     /// The room above the first row and below the last.
     padding: (Pixels, Pixels),
     image: Option<DrawImage>,
+    header: Option<DrawHeader>,
+    /// How tall the header was last laid out.
+    header_height: Rc<Cell<Pixels>>,
     list: ListState,
     /// The number of each row that is in a numbered list; empty until counted again.
     numbers: Vec<u32>,
@@ -235,6 +241,8 @@ impl PageEditor {
             max_width: None,
             padding: (px(0.), px(0.)),
             image: None,
+            header: None,
+            header_height: Rc::default(),
             list: ListState::new(1, ListAlignment::Top, px(200.)).with_uniform_item_height(px(28.)),
             numbers: Vec::new(),
             frame: None,
@@ -296,6 +304,14 @@ impl PageEditor {
     /// editor.
     pub fn image<E: IntoElement>(mut self, draw: impl Fn(&str, &mut Window, &mut App) -> E + 'static) -> Self {
         self.image = Some(Rc::new(move |key, window, cx| draw(key, window, cx).into_any_element()));
+        self
+    }
+
+    /// Draws what is above the first row, such as the title of the page: as wide as the rows, under the room above them,
+    /// and scrolling with them. It can have a [`TextInput`](crate::TextInput), which takes its own keys and presses. It is
+    /// called as the editor is drawn, so it cannot read the editor.
+    pub fn header<E: IntoElement>(mut self, draw: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
+        self.header = Some(Rc::new(move |window, cx| draw(window, cx).into_any_element()));
         self
     }
 

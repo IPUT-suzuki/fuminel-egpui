@@ -338,6 +338,13 @@ impl TextBuffer {
         }
     }
 
+    /// Selects what a finger held at a UTF-8 offset does.
+    pub fn select_run_at(&mut self, offset: usize) {
+        let run = script_run_at(self.visible(), self.to_visible(offset.min(self.text.len())));
+        self.selected_range = self.to_whole(run.start)..self.to_whole(run.end);
+        self.selection_reversed = false;
+    }
+
     /// Selects the paragraph at a UTF-8 offset (what a triple click selects), without its line break.
     pub fn select_paragraph_at(&mut self, offset: usize) {
         let offset = offset.min(self.text.len());
@@ -576,6 +583,27 @@ pub(crate) fn word_at(text: &str, offset: usize) -> Option<Range<usize>> {
     Some(start..end)
 }
 
+/// The letters of one script around `offset`, which a finger held on them selects: Japanese has no spaces, and a word
+/// mostly ends where its kanji or its katakana do.
+pub fn script_run_at(text: &str, offset: usize) -> Range<usize> {
+    let script = |c: char| match c {
+        '々' | '〆' | '\u{3400}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}' => 1,
+        'ぁ'..='ゟ' => 2,
+        'ァ'..='ヺ' | 'ー'..='ヿ' => 3,
+        c if char_class(c) == CharClass::Word => 4,
+        '\n' => 5,
+        c if c.is_whitespace() => 6,
+        _ => 7,
+    };
+    let (before, after) = text.split_at(offset);
+    let here = after.chars().next().filter(|&c| c != '\n');
+    let Some(here) = here.or_else(|| before.chars().next_back().filter(|&c| c != '\n')) else {
+        return offset..offset;
+    };
+    let same = |c: char| script(c) == script(here);
+    before.trim_end_matches(same).len()..text.len() - after.trim_start_matches(same).len()
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CharClass {
     Word,
@@ -755,5 +783,17 @@ mod tests {
         assert_eq!(buffer.offset_to_utf16(buffer.text().len()), 8);
         buffer.unmark_text();
         assert_eq!(buffer.offset_to_utf16(buffer.cursor()), 2);
+    }
+
+    #[test]
+    fn a_held_finger_takes_the_letters_of_one_script() {
+        let text = "朝の港には\nカバーa1。";
+        let at = |part: &str| &text[script_run_at(text, text.find(part).unwrap())];
+        assert_eq!(
+            [at("朝"), at("港"), at("は"), at("バ"), at("1")],
+            ["朝", "港", "には", "カバー", "a1"]
+        );
+        assert_eq!(&text[script_run_at(text, text.find('\n').unwrap())], "には");
+        assert_eq!(script_run_at("", 0), 0..0);
     }
 }

@@ -93,7 +93,7 @@
 //! A component whose box is larger than the field makes the whole box part of it with [`InputFrame::input_frame`], so
 //! a press on its icon or padding is a press on the text.
 //!
-//! A finger held on the text selects the word there, and moved on, more than it.
+//! A finger held on the text selects the letters of one script there ([`script_run_at`]), and moved on, more than them.
 //!
 //! The right button on such a box opens a menu to cut, copy, paste and select all ([`TextMenu`] names them). While
 //! it is open, the field counts as focused. A browser may ask the user before it lets the menu paste.
@@ -117,6 +117,7 @@ use gpui::{
 use crate::focus;
 use crate::theme::ActiveTheme;
 use buffer::TextBuffer;
+pub use buffer::script_run_at;
 use element::{Layout, PaintMetrics, TextElement};
 pub use history::TextHistory;
 pub use menu::{TextMenu, TextMenuAction, text_menu};
@@ -196,7 +197,7 @@ pub struct TextInput {
     visual_line: Option<usize>,
     /// Whether the mouse, pressed in the field, or a finger held on it, is selecting.
     selecting: bool,
-    /// The word a finger held on the text selected first.
+    /// The letters a finger held on the text selected first.
     held: Range<usize>,
     /// Whether a key, not the mouse, was pressed last in the window while the field was drawn: the focus then came
     /// from the keyboard.
@@ -1175,7 +1176,7 @@ impl TextInput {
         }
     }
 
-    /// A finger held on the text: selects the word there, and then from it to where the finger goes.
+    /// A finger held on the text: selects the letters of one script there, and then from them to where the finger goes.
     fn hold(&mut self, event: &LongPressEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.ensure_layout(window);
         let Some((offset, row)) = self.offset_at(event.position) else {
@@ -1189,7 +1190,7 @@ impl TextInput {
                 if self.masked() {
                     self.buffer.select_all();
                 } else {
-                    self.buffer.select_word_at(offset);
+                    self.buffer.select_run_at(offset);
                 }
                 self.held = self.buffer.selected_range();
             }

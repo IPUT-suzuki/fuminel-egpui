@@ -204,6 +204,7 @@ pub mod resize_handle;
 pub mod resume_card;
 pub mod reveal_card;
 pub mod rocket_party_popper;
+pub mod ruby;
 pub mod schedule_planner;
 pub mod scroll_progress_nav;
 pub mod scrollvelocitytext;

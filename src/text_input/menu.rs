@@ -168,8 +168,8 @@ impl TextInput {
     }
 
     fn copy(&mut self, cx: &mut Context<Self>) {
-        if let Some(text) = self.buffer.selected_text() {
-            cx.write_clipboard(ClipboardKind::Standard, ClipboardItem::new_string(text.to_owned()));
+        if let Some(text) = self.buffer.copied_text() {
+            cx.write_clipboard(ClipboardKind::Standard, ClipboardItem::new_string(text));
         }
     }
 

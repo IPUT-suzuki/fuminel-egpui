@@ -3,7 +3,12 @@
 //!
 //! Adapted from Gasho.GPUI's `text_edit.rs` (4rtofl, MPL-2.0).
 
-use std::{cell::Cell, ops::Range};
+use std::{
+    cell::{Cell, OnceCell},
+    ops::Range,
+};
+
+use crate::ruby::{self, Shown};
 
 /// The text of a field, its selection and the IME's text not committed yet.
 ///
@@ -22,6 +27,10 @@ pub(crate) struct TextBuffer {
     /// The place looked up last, on a character boundary of the text. The next one is counted from it: the IME asks
     /// about places close to each other, many times a frame, and a long text is slow to count from its start.
     last_place: Cell<Place>,
+    /// Whether the signs of ruby and dots are hidden. The IME is then told only of what is seen.
+    ruby: bool,
+    /// What is seen of the text, until it or what is composed changes.
+    shown: OnceCell<Shown>,
 }
 
 /// One place in the text, in both units.
@@ -53,6 +62,42 @@ impl TextBuffer {
         self.multiline = multiline;
         let text = self.text.clone();
         self.set_text(&text);
+    }
+
+    pub fn set_ruby(&mut self, ruby: bool) {
+        self.ruby = ruby;
+        self.reread();
+    }
+
+    /// What is seen of a text with ruby. `None` if all of it is.
+    pub fn shown(&self) -> Option<&Shown> {
+        let shown = || Shown::new(&self.text, self.marked_range.as_ref());
+        self.ruby.then(|| self.shown.get_or_init(shown))
+    }
+
+    /// Forgets what is seen, after the text or what is composed changed.
+    fn reread(&mut self) {
+        if self.ruby {
+            self.shown.take();
+            self.last_place.take();
+        }
+    }
+
+    fn visible(&self) -> &str {
+        self.shown().map_or(&self.text, Shown::text)
+    }
+
+    fn to_visible(&self, offset: usize) -> usize {
+        self.shown().map_or(offset, |shown| shown.to_shown(offset))
+    }
+
+    fn to_whole(&self, offset: usize) -> usize {
+        self.shown().map_or(offset, |shown| shown.to_text(offset))
+    }
+
+    /// Where `step` leads from `offset` in what is seen.
+    fn walk(&self, offset: usize, step: impl Fn(&str, usize) -> usize) -> usize {
+        self.to_whole(step(self.visible(), self.to_visible(offset)))
     }
 
     pub fn set_max_length(&mut self, max_length: Option<usize>) {
@@ -97,25 +142,27 @@ impl TextBuffer {
 
     /// The UTF-8 offset of a UTF-16 one: back to the start of the character it falls in, and to the end past it.
     pub fn offset_from_utf16(&self, offset: usize) -> usize {
-        self.place(|at| at.utf16 > offset).utf8
+        self.to_whole(self.place(|at| at.utf16 > offset).utf8)
     }
 
     /// The UTF-16 offset of a UTF-8 one: back to the start of the character it falls in, and to the end past it.
     pub fn offset_to_utf16(&self, offset: usize) -> usize {
+        let offset = self.to_visible(offset);
         self.place(|at| at.utf8 > offset).utf16
     }
 
-    /// The last character boundary that is not `past` what is looked for.
+    /// The last character boundary of what is seen that is not `past` what is looked for.
     fn place(&self, past: impl Fn(Place) -> bool) -> Place {
+        let text = self.visible();
         let mut at = self.last_place.get();
-        for c in self.text[..at.utf8].chars().rev() {
+        for c in text[..at.utf8].chars().rev() {
             if !past(at) {
                 break;
             }
             at.utf8 -= c.len_utf8();
             at.utf16 -= c.len_utf16();
         }
-        for c in self.text[at.utf8..].chars() {
+        for c in text[at.utf8..].chars() {
             let next = Place {
                 utf8: at.utf8 + c.len_utf8(),
                 utf16: at.utf16 + c.len_utf16(),
@@ -132,10 +179,28 @@ impl TextBuffer {
     /// Puts `new` in place of `range` in the text. Every edit of a part goes through here, so that the place looked up
     /// last stays right.
     fn splice(&mut self, range: Range<usize>, new: &str) {
-        if self.last_place.get().utf8 > range.start {
+        if !self.ruby && self.last_place.get().utf8 > range.start {
             self.place(|at| at.utf8 > range.start);
         }
         self.text.replace_range(range, new);
+        self.reread();
+    }
+
+    /// Edits the text as the user does, keeping the marks of ruby whole. Gives back where `new` is.
+    fn put(&mut self, range: Range<usize>, new: &str) -> Range<usize> {
+        if !self.ruby {
+            let put = range.start..range.start + new.len();
+            self.splice(range, new);
+            return put;
+        }
+        let edit = ruby::edit(&self.text, range, new);
+        self.splice(edit.range, &edit.new);
+        edit.put
+    }
+
+    fn mark(&mut self, marked: Option<Range<usize>>) {
+        self.marked_range = marked;
+        self.reread();
     }
 
     pub fn range_from_utf16(&self, range: &Range<usize>) -> Range<usize> {
@@ -152,7 +217,8 @@ impl TextBuffer {
     pub fn text_for_range(&self, range_utf16: &Range<usize>) -> (String, Range<usize>) {
         let range = self.range_from_utf16(range_utf16);
         let actual = self.range_to_utf16(&range);
-        (self.text[range].to_owned(), actual)
+        let seen = self.to_visible(range.start)..self.to_visible(range.end);
+        (self.visible()[seen].to_owned(), actual)
     }
 
     /// Puts `new_text` in place of the UTF-16 range, or of the text being composed, or of the selection, and ends
@@ -160,9 +226,9 @@ impl TextBuffer {
     pub fn replace_text_in_range(&mut self, range_utf16: Option<Range<usize>>, new_text: &str) {
         let range = self.target(range_utf16);
         let new_text = self.limit(&range, &self.clean(new_text));
-        self.splice(range.clone(), &new_text);
-        self.collapse(range.start + new_text.len());
-        self.marked_range = None;
+        let put = self.put(range, &new_text);
+        self.collapse(put.end);
+        self.mark(None);
     }
 
     /// Puts the IME's text being composed in place of the UTF-16 range, or of the text composed so far, or of the
@@ -177,9 +243,9 @@ impl TextBuffer {
     ) {
         let range = self.target(range_utf16);
         let new_text = self.clean(new_text);
-        self.splice(range.clone(), &new_text);
-        let start = range.start;
-        self.marked_range = (!new_text.is_empty()).then(|| start..start + new_text.len());
+        let put = self.put(range, &new_text);
+        let start = put.start;
+        self.mark((!new_text.is_empty()).then_some(put));
         let within = |offset: usize| start + from_utf16(&new_text, offset);
         match new_selected_range_utf16 {
             Some(selected) => {
@@ -194,6 +260,10 @@ impl TextBuffer {
     /// Commits the text being composed as it is, cut to the maximum length.
     pub fn unmark_text(&mut self) {
         if let Some(marked) = self.marked_range.take() {
+            self.reread();
+            if self.max_length.is_none() {
+                return self.collapse(self.cursor());
+            }
             let composed = self.text[marked.clone()].to_owned();
             self.splice(marked.clone(), "");
             let kept = self.limit(&(marked.start..marked.start), &composed);
@@ -223,12 +293,12 @@ impl TextBuffer {
 
     /// To the start of the word before the cursor.
     pub fn move_word_left(&mut self, extend: bool) {
-        self.go(previous_word_start(&self.text, self.cursor()), extend);
+        self.go(self.walk(self.cursor(), previous_word_start), extend);
     }
 
     /// To the end of the word after the cursor.
     pub fn move_word_right(&mut self, extend: bool) {
-        self.go(next_word_end(&self.text, self.cursor()), extend);
+        self.go(self.walk(self.cursor(), next_word_end), extend);
     }
 
     /// To the start of the cursor's line.
@@ -261,8 +331,9 @@ impl TextBuffer {
 
     /// Selects the word at a UTF-8 offset (what a double click selects), or the run of spaces or the mark there.
     pub fn select_word_at(&mut self, offset: usize) {
-        if let Some(word) = word_at(&self.text, offset.min(self.text.len())) {
-            self.selected_range = word;
+        let offset = self.to_visible(offset.min(self.text.len()));
+        if let Some(word) = word_at(self.visible(), offset) {
+            self.selected_range = self.to_whole(word.start)..self.to_whole(word.end);
             self.selection_reversed = false;
         }
     }
@@ -287,7 +358,7 @@ impl TextBuffer {
     /// Deletes the selection, or the word before the cursor.
     pub fn backspace_word(&mut self) {
         if self.selected_range.is_empty() {
-            self.go(previous_word_start(&self.text, self.cursor()), true);
+            self.go(self.walk(self.cursor(), previous_word_start), true);
         }
         self.insert("");
     }
@@ -311,7 +382,7 @@ impl TextBuffer {
     /// Deletes the selection, or the word after the cursor.
     pub fn delete_word(&mut self) {
         if self.selected_range.is_empty() {
-            self.go(next_word_end(&self.text, self.cursor()), true);
+            self.go(self.walk(self.cursor(), next_word_end), true);
         }
         self.insert("");
     }
@@ -321,9 +392,18 @@ impl TextBuffer {
         (!self.selected_range.is_empty()).then(|| &self.text[self.selected_range.clone()])
     }
 
+    /// What copying takes: with ruby, whole marks.
+    pub fn copied_text(&self) -> Option<String> {
+        let text = self.selected_text()?;
+        Some(match self.ruby {
+            true => ruby::copied(&self.text, self.selected_range.clone()),
+            false => text.to_owned(),
+        })
+    }
+
     /// Deletes the selection, giving back its text.
     pub fn cut(&mut self) -> Option<String> {
-        let text = self.selected_text()?.to_owned();
+        let text = self.copied_text()?;
         self.insert("");
         Some(text)
     }
@@ -333,9 +413,9 @@ impl TextBuffer {
     pub fn insert(&mut self, text: &str) {
         let range = self.selected_range.clone();
         let text = self.limit(&range, &self.clean(text));
-        self.splice(range.clone(), &text);
-        self.collapse(range.start + text.len());
-        self.marked_range = None;
+        let put = self.put(range, &text);
+        self.collapse(put.end);
+        self.mark(None);
     }
 
     /// Replaces the whole text, the cursor at its end. The maximum length does not cut it, as setting an
@@ -344,7 +424,7 @@ impl TextBuffer {
         self.text = self.clean(text);
         self.last_place.take();
         self.collapse(self.text.len());
-        self.marked_range = None;
+        self.mark(None);
     }
 
     /// Puts `new` in place of `range`, keeping the selection on the text around it. What was selected in `range` ends
@@ -359,6 +439,16 @@ impl TextBuffer {
             }
         };
         self.selected_range = moved(self.selected_range.start)..moved(self.selected_range.end);
+    }
+
+    /// Puts `new` in place of `range` as it is, with its signs, and selects it or puts the cursor after it.
+    pub fn replace(&mut self, range: Range<usize>, new: &str, select: bool) {
+        self.mark(None);
+        let end = range.start + new.len();
+        let start = if select { range.start } else { end };
+        self.splice(range, new);
+        self.selected_range = start..end;
+        self.selection_reversed = false;
     }
 
     /// What editing replaces: the UTF-16 range given, else the text being composed, else the selection.
@@ -421,14 +511,16 @@ impl TextBuffer {
     }
 
     fn previous_boundary(&self, offset: usize) -> usize {
-        self.text[..offset].char_indices().next_back().map_or(0, |(at, _)| at)
+        self.walk(offset, |text, at| {
+            text[..at].char_indices().next_back().map_or(0, |(at, _)| at)
+        })
     }
 
     fn next_boundary(&self, offset: usize) -> usize {
-        self.text[offset..]
-            .chars()
-            .next()
-            .map_or(self.text.len(), |c| offset + c.len_utf8())
+        self.walk(offset, |text, at| {
+            let next = text[at..].chars().next();
+            next.map_or(text.len(), |c| at + c.len_utf8())
+        })
     }
 }
 
@@ -630,5 +722,38 @@ mod tests {
         buffer.set_multiline(true);
         buffer.set_text("a\r\nb\rc");
         assert_eq!(buffer.text(), "a\nb\nc");
+    }
+
+    // The IME and the keys know only what is seen, and an edit leaves no sign of ruby without its others.
+    #[test]
+    fn the_signs_of_ruby_are_passed_over() {
+        let mut buffer = TextBuffer::new(true);
+        buffer.set_ruby(true);
+        buffer.set_text("青い｜漢字《かんじ》だ");
+        let end = buffer.offset_to_utf16(buffer.text().len());
+        assert_eq!(end, 5);
+        assert_eq!(buffer.text_for_range(&(1..5)), ("い漢字だ".into(), 1..5));
+        buffer.move_left(false);
+        buffer.move_left(false);
+        assert_eq!(buffer.offset_to_utf16(buffer.cursor()), 3);
+        buffer.backspace();
+        assert_eq!(buffer.text(), "青い｜字《かんじ》だ");
+        buffer.select_word_at(0);
+        assert_eq!(buffer.copied_text().unwrap(), "青い｜字《かんじ》だ");
+        // Composed in the middle of a word, and over it.
+        buffer.set_text("｜漢字《かんじ》");
+        buffer.replace_and_mark_text_in_range(Some(1..1), "の", None);
+        assert_eq!(buffer.text(), "｜漢の字《かんじ》");
+        assert_eq!(buffer.range_to_utf16(&buffer.marked_range().unwrap()), 1..2);
+        buffer.replace_text_in_range(None, "が");
+        assert_eq!(buffer.text(), "｜漢が字《かんじ》");
+        buffer.replace_text_in_range(Some(0..3), "海");
+        assert_eq!(buffer.text(), "海");
+        // A sign the IME has not committed yet changes nothing it was told.
+        buffer.set_text("｜漢字《かんじ");
+        buffer.replace_and_mark_text_in_range(None, "》", None);
+        assert_eq!(buffer.offset_to_utf16(buffer.text().len()), 8);
+        buffer.unmark_text();
+        assert_eq!(buffer.offset_to_utf16(buffer.cursor()), 2);
     }
 }

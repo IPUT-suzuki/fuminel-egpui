@@ -7,11 +7,12 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use gpui::{
     App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, ElementId, ElementInputHandler, Entity, Font,
-    GlobalElementId, Hsla, LayoutId, MouseDownEvent, PaintQuad, Pixels, Point, SharedString, Style, TextAlign, TextRun,
-    UnderlineStyle, Window, WrappedLine, fill, point, px, relative, size,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, LayoutId, LongPressEvent, MouseDownEvent, PaintQuad, Pixels, Point,
+    SharedString, Style, TextAlign, TextRun, TouchPhase, UnderlineStyle, Window, WrappedLine, fill, point, px,
+    relative, size,
 };
 
-use super::{TextInput, default_colors};
+use super::{TextInput, default_colors, marks};
 
 /// How the text was painted, to shape it again before the next paint.
 #[derive(Clone)]
@@ -196,6 +197,7 @@ pub(crate) struct Prepaint {
     placeholder: bool,
     cursor: Option<PaintQuad>,
     scroll_x: Pixels,
+    area: Hitbox,
 }
 
 /// The lines a multiline field was measured by, and the width they are wrapped to. They are painted if the field gets
@@ -419,6 +421,7 @@ impl Element for TextElement {
             placeholder,
             cursor,
             scroll_x,
+            area: window.insert_hitbox(bounds, HitboxBehavior::Normal),
         }
     }
 
@@ -450,6 +453,22 @@ impl Element for TextElement {
                 input.update(cx, |input, _| input.key_last = false).ok();
             }
         });
+        // The finger may leave the field while it selects.
+        let (input, area) = (self.input.downgrade(), prepaint.area.clone());
+        window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+            let started = event.phase == TouchPhase::Started;
+            if !phase.bubble() || started && !area.is_hovered(window) {
+                return;
+            }
+            input
+                .update(cx, |input, cx| {
+                    if !input.disabled && (started || input.selecting) {
+                        window.prevent_default();
+                        input.hold(event, window, cx);
+                    }
+                })
+                .ok();
+        });
         let line_height = window.line_height();
         let origin = prepaint.layout_origin;
         let mask = (!multiline).then_some(ContentMask { bounds });
@@ -467,6 +486,12 @@ impl Element for TextElement {
                 line.paint_background(at, line_height, TextAlign::Left, None, window, cx)
                     .ok();
                 line.paint(at, line_height, TextAlign::Left, None, window, cx).ok();
+            }
+            let input = self.input.read(cx);
+            let marked = |shown: &&crate::ruby::Shown| !shown.marks().is_empty();
+            if let Some(shown) = input.buffer.shown().filter(marked).cloned() {
+                let color = input.colors(window, cx).text;
+                marks::paint(&shown, &prepaint.lines, origin, bounds, color, window, cx);
             }
             if let Some(cursor) = prepaint.cursor.take() {
                 window.paint_quad(cursor);

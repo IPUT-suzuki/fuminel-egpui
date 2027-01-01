@@ -63,6 +63,9 @@
 //!   view. A [`TextInput::multiline`] one wraps to its width and grows with its text, up to its parent's height or
 //!   [`TextInput::max_height`], then scrolls.
 //!
+//! [`TextInput::ruby`] draws the ruby and the dots of a multiline field written as [`crate::ruby`] says, and hides their
+//! signs. Copying takes them with the signs, and what is typed or pasted with signs becomes ruby.
+//!
 //! # Keys
 //!
 //! It moves and edits as a browser's field does: ←→ (⌥ by words, ⌘ to the line's ends on macOS; Ctrl by words
@@ -90,21 +93,25 @@
 //! A component whose box is larger than the field makes the whole box part of it with [`InputFrame::input_frame`], so
 //! a press on its icon or padding is a press on the text.
 //!
+//! A finger held on the text selects the word there, and moved on, more than it.
+//!
 //! The right button on such a box opens a menu to cut, copy, paste and select all ([`TextMenu`] names them). While
 //! it is open, the field counts as focused. A browser may ask the user before it lets the menu paste.
 
 pub(crate) mod buffer;
 pub(crate) mod element;
 pub(crate) mod history;
+mod marks;
 mod menu;
 
 use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
-    App, ClipboardItem, Context, CursorStyle, DefiniteLength, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
-    FontWeight, Hsla, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Point, ScrollHandle, SharedString, Subscription, Task, TextAlign, Window, div, prelude::*, px,
+    App, Bounds, ClipboardItem, Context, CursorStyle, DefiniteLength, ElementId, Entity, EventEmitter, FocusHandle,
+    Focusable, FontWeight, Hsla, KeyDownEvent, LongPressEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, ScrollHandle, SharedString, Subscription, Task, TextAlign, TouchPhase, Window, div,
+    prelude::*, px,
 };
 
 use crate::focus;
@@ -187,8 +194,10 @@ pub struct TextInput {
     last_paint: Option<PaintMetrics>,
     /// The visual row the cursor is on, where the end of one wrapped row and the start of the next are one offset.
     visual_line: Option<usize>,
-    /// Whether the mouse, pressed in the field, is selecting.
+    /// Whether the mouse, pressed in the field, or a finger held on it, is selecting.
     selecting: bool,
+    /// The word a finger held on the text selected first.
+    held: Range<usize>,
     /// Whether a key, not the mouse, was pressed last in the window while the field was drawn: the focus then came
     /// from the keyboard.
     pub(super) key_last: bool,
@@ -284,6 +293,7 @@ impl TextInput {
             last_paint: None,
             visual_line: None,
             selecting: false,
+            held: 0..0,
             key_last: false,
             focused_before: false,
             scroll: ScrollHandle::new(),
@@ -304,6 +314,13 @@ impl TextInput {
     pub fn multiline(mut self, multiline: bool) -> Self {
         self.buffer.set_multiline(multiline);
         self.forget();
+        self
+    }
+
+    /// Draws ruby and emphasis dots, and hides the signs they are written with ([`crate::ruby`]). For a multiline field,
+    /// whose lines leave room for them.
+    pub fn ruby(mut self, ruby: bool) -> Self {
+        self.buffer.set_ruby(ruby);
         self
     }
 
@@ -545,6 +562,34 @@ impl TextInput {
         self.move_cursor_to(offset, cx);
     }
 
+    /// Replaces a part of the text (UTF-8 bytes, on character boundaries) as an edit of the user's own, which Undo takes
+    /// back: what a button over the selection does. What was put in is selected with `select`; otherwise the cursor goes
+    /// after it. Sends [`TextInputEvent::Change`].
+    pub fn edit(&mut self, range: Range<usize>, new: &str, select: bool, cx: &mut Context<Self>) {
+        if self.disabled || self.read_only {
+            return;
+        }
+        self.history.end_step();
+        self.apply_edit(cx, |buffer| buffer.replace(range, new, select));
+    }
+
+    /// Whether the user is done selecting some text, and nothing else is going on in the field: when buttons for what
+    /// is selected can be shown.
+    pub fn has_settled_selection(&self) -> bool {
+        !self.buffer.selected_range().is_empty() && !self.selecting && self.menu.is_none() && !self.is_composing()
+    }
+
+    /// The window's bounds of a part of the text (UTF-8 bytes): of its first row, if it has more. `None` before the field
+    /// is first painted.
+    pub fn bounds_of(&mut self, range: Range<usize>, window: &mut Window) -> Option<Bounds<Pixels>> {
+        self.ensure_layout(window);
+        let preferred = (range.is_empty() && range.start == self.buffer.cursor())
+            .then_some(self.visual_line)
+            .flatten();
+        let range = self.display_offset(range.start)..self.display_offset(range.end);
+        Some(self.layout.as_ref()?.bounds_for_range(range, preferred))
+    }
+
     /// Empties the field, sending no [`TextInputEvent::Change`].
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.set_value("", cx);
@@ -733,7 +778,7 @@ impl TextInput {
         if self.masked() {
             self.buffer.text()[..offset].chars().count() * MASK.len_utf8()
         } else {
-            offset
+            self.buffer.shown().map_or(offset, |shown| shown.to_shown(offset))
         }
     }
 
@@ -747,7 +792,7 @@ impl TextInput {
                 .nth(index)
                 .map_or(self.buffer.text().len(), |(at, _)| at)
         } else {
-            offset
+            self.buffer.shown().map_or(offset, |shown| shown.to_text(offset))
         }
     }
 
@@ -756,7 +801,8 @@ impl TextInput {
         if self.masked() {
             MASK.to_string().repeat(self.buffer.text().chars().count())
         } else {
-            self.buffer.text().to_owned()
+            let shown = self.buffer.shown().map(|shown| shown.text());
+            shown.unwrap_or(self.buffer.text()).to_owned()
         }
     }
 
@@ -1012,12 +1058,9 @@ impl TextInput {
             "a" if secondary => self.buffer.select_all(),
             "c" if secondary => {
                 if !self.masked()
-                    && let Some(text) = self.buffer.selected_text()
+                    && let Some(text) = self.buffer.copied_text()
                 {
-                    cx.write_clipboard(
-                        gpui::ClipboardKind::Standard,
-                        ClipboardItem::new_string(text.to_owned()),
-                    );
+                    cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string(text));
                 }
             }
             "x" if secondary => {
@@ -1130,6 +1173,40 @@ impl TextInput {
             self.ensure_layout(window);
             self.mouse_to(event.position, true, cx);
         }
+    }
+
+    /// A finger held on the text: selects the word there, and then from it to where the finger goes.
+    fn hold(&mut self, event: &LongPressEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.ensure_layout(window);
+        let Some((offset, row)) = self.offset_at(event.position) else {
+            return;
+        };
+        match event.phase {
+            TouchPhase::Started => {
+                window.focus(&self.focus, cx);
+                self.history.end_step();
+                self.selecting = true;
+                if self.masked() {
+                    self.buffer.select_all();
+                } else {
+                    self.buffer.select_word_at(offset);
+                }
+                self.held = self.buffer.selected_range();
+            }
+            TouchPhase::Moved => {
+                let word = self.held.clone();
+                let (from, to) = if offset < word.start {
+                    (word.end, offset)
+                } else {
+                    (word.start, offset.max(word.end))
+                };
+                self.buffer.move_to(from, false);
+                self.buffer.move_to(to, true);
+                self.visual_line = (to == offset).then_some(row);
+            }
+            _ => self.selecting = false,
+        }
+        self.changed(cx);
     }
 
     fn mouse_down_out(&mut self, _: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1253,14 +1330,8 @@ impl gpui::EntityInputHandler for TextInput {
         window: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<gpui::Bounds<Pixels>> {
-        self.ensure_layout(window);
-        let layout = self.layout.as_ref()?;
         let range = self.buffer.range_from_utf16(&range_utf16);
-        let preferred = (range.is_empty() && range.start == self.buffer.cursor())
-            .then_some(self.visual_line)
-            .flatten();
-        let (start, end) = (self.display_offset(range.start), self.display_offset(range.end));
-        Some(layout.bounds_for_range(start..end, preferred))
+        self.bounds_of(range, window)
     }
 
     fn character_index_for_point(

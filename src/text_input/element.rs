@@ -13,6 +13,7 @@ use gpui::{
 };
 
 use super::{TextInput, default_colors, marks};
+use crate::theme::ActiveTheme;
 
 /// How the text was painted, to shape it again before the next paint.
 #[derive(Clone)]
@@ -491,7 +492,8 @@ impl Element for TextElement {
             let marked = |shown: &&crate::ruby::Shown| !shown.marks().is_empty();
             if let Some(shown) = input.buffer.shown().filter(marked).cloned() {
                 let color = input.colors(window, cx).text;
-                marks::paint(&shown, &prepaint.lines, origin, bounds, color, window, cx);
+                let reading = cx.theme().text_secondary;
+                marks::paint(&shown, &prepaint.lines, origin, color, reading, window, cx);
             }
             if let Some(cursor) = prepaint.cursor.take() {
                 window.paint_quad(cursor);

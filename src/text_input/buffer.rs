@@ -69,6 +69,10 @@ impl TextBuffer {
         self.reread();
     }
 
+    pub fn has_ruby(&self) -> bool {
+        self.ruby
+    }
+
     /// What is seen of a text with ruby. `None` if all of it is.
     pub fn shown(&self) -> Option<&Shown> {
         let shown = || Shown::new(&self.text, self.marked_range.as_ref());

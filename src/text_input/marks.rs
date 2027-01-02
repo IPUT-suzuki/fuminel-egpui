@@ -10,7 +10,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::ruby::Shown;
 
 /// The size of ruby, to that of the text.
-const RUBY: f32 = 0.5;
+pub(super) const RUBY: f32 = 0.5;
 /// How wide a dot is, and how far above the letters its center is, to the size of the text.
 const DOT: f32 = 0.2;
 const ABOVE: f32 = 0.22;
@@ -23,8 +23,8 @@ pub(super) fn paint(
     shown: &Shown,
     lines: &[WrappedLine],
     origin: Point<Pixels>,
-    bounds: Bounds<Pixels>,
     color: Hsla,
+    reading_color: Hsla,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -63,7 +63,7 @@ pub(super) fn paint(
                         let until = (letters.len() * passed).div_ceil(cells.len());
                         let across = row[0].1.start..row[row.len() - 1].1.end;
                         let part = &letters[given..until];
-                        paint_reading(part, across, row[0].0 + gap, font_size, bounds, color, window, cx);
+                        paint_reading(part, across, row[0].0 + gap, font_size, reading_color, window, cx);
                         given = until;
                     }
                 }
@@ -72,9 +72,12 @@ pub(super) fn paint(
                         if letter.trim().is_empty() {
                             continue;
                         }
-                        let width = font_size * DOT;
+                        // Whole pixels: a small dot between them is painted flat.
+                        let scale = window.scale_factor();
+                        let width = (font_size * DOT * scale).ceil() / scale;
                         let middle = (across.start + across.end) / 2.;
                         let at = point(middle - width / 2., top + gap - font_size * ABOVE - width / 2.);
+                        let at = at.map(|at| (at * scale).round() / scale);
                         let dot = Bounds::new(at, size(width, width));
                         window.paint_quad(fill(dot, color).corner_radii(width / 2.));
                     }
@@ -102,13 +105,11 @@ fn cell(line: &WrappedLine, at: Range<usize>, line_height: Pixels, font_size: Pi
 
 /// Paints a reading over `across`, its bottom at `bottom`: spread over a longer word, and out at both ends of a shorter
 /// one.
-#[expect(clippy::too_many_arguments)]
 fn paint_reading(
     letters: &[&str],
     across: Range<Pixels>,
     bottom: Pixels,
     font_size: Pixels,
-    bounds: Bounds<Pixels>,
     color: Hsla,
     window: &mut Window,
     cx: &mut App,
@@ -129,7 +130,9 @@ fn paint_reading(
         };
         letters.iter().map(shape).collect::<Vec<_>>()
     };
-    let mut size = font_size * RUBY;
+    // Whole pixels, as letters this small blur between them.
+    let scale = window.scale_factor();
+    let mut size = (font_size * RUBY * scale).ceil() / scale;
     let mut shaped = shape(size, window);
     let width = |shaped: &[gpui::ShapedLine]| shaped.iter().fold(px(0.), |sum, letter| sum + letter.width);
     let word = across.end - across.start;
@@ -141,8 +144,8 @@ fn paint_reading(
     }
     let long = width(&shaped);
     let spread = ((word - long) / letters.len() as f32).max(px(0.));
-    let left = across.start + (word - long - spread * letters.len() as f32) / 2.;
-    let mut x = left.min(bounds.right() - long).max(bounds.left()) + spread / 2.;
+    // At the ends of a row too, it stays over the middle of its word.
+    let mut x = across.start + (word - long - spread * letters.len() as f32) / 2. + spread / 2.;
     for letter in shaped {
         letter
             .paint(point(x, bottom - size), size, TextAlign::Left, None, window, cx)

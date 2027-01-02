@@ -1408,6 +1408,12 @@ impl Render for TextInput {
                         .overflow_y_scroll()
                         .track_scroll(&self.scroll)
                         .when_some(self.max_height, |field, height| field.max_h(height))
+                        // The marks stick out of the first row, and of both ends of any: what scrolls is larger than
+                        // the text, not to cut them.
+                        .when(self.buffer.has_ruby(), |field| {
+                            let out = self.text_size.unwrap_or(px(16.)) * marks::RUBY;
+                            field.w_auto().mx(-out).px(out).mt(-out).pt(out)
+                        })
                 } else {
                     field.overflow_hidden()
                 }
